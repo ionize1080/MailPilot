@@ -104,11 +104,13 @@ export function createAttachmentUI(warn) {
     }
   }
   const busy = new Set()
+  let feedbackTimer
   async function transfer(action, index) {
     const mail = currentMail
     const key = JSON.stringify([mail, action, index])
     if (busy.has(key)) return
     busy.add(key)
+    clearTimeout(feedbackTimer)
     const label = action === 'save' ? '下载' : '复制'
     feedback.textContent = '正在' + label + '…'
     try {
@@ -116,6 +118,11 @@ export function createAttachmentUI(warn) {
       if (mail !== currentMail) return
       feedback.textContent = result ? '已' + label + ' ' + result.count + ' 个附件' : ''
       if (result?.errors.length) warn(feedback.textContent + '。' + result.errors.join('；'))
+      else if (result) {
+        feedbackTimer = setTimeout(() => {
+          if (mail === currentMail) feedback.textContent = ''
+        }, 5000)
+      }
     } catch (e) {
       if (mail === currentMail) {
         feedback.textContent = (e.message || String(e)).replace(/^.*?Error: /, '')

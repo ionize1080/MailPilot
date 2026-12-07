@@ -127,6 +127,7 @@ async function office(v) {
   actions({
     'prev-page': isSheet ? null : previous,
     'next-page': isSheet ? null : next,
+    rotate: null,
     less: () => viewer.zoomOut(),
     plus: () => viewer.zoomIn(),
     fit: () => (isSheet ? viewer.setScale(1) : viewer.fitPage()),
@@ -196,27 +197,40 @@ async function raster(v) {
   v.signal.throwIfAborted()
   const url = URL.createObjectURL(blob.slice(0, blob.size, 'image/' + mime))
   v.cleanup = () => URL.revokeObjectURL(url)
-  const image = mount('img', 'image-preview')
+  const frame = mount('div', 'image-frame')
+  const image = document.createElement('img')
+  image.className = 'image-preview'
   image.alt = '图片附件'
   image.src = url
+  frame.append(image)
   await image.decode()
   v.signal.throwIfAborted()
-  let zoom = 1
+  let zoom = 1,
+    angle = 0
   function size() {
     const area = $('surface')
-    const factor = Math.min(
-      1,
-      (area.clientWidth - 32) / image.naturalWidth,
-      (area.clientHeight - 32) / image.naturalHeight
-    )
-    image.style.width = Math.max(1, Math.round(image.naturalWidth * factor * zoom)) + 'px'
-    $('page-label').textContent = `${image.naturalWidth} × ${image.naturalHeight} · ${Math.round(
-      factor * zoom * 100
-    )}%`
+    const swapped = angle % 180 !== 0
+    const natW = swapped ? image.naturalHeight : image.naturalWidth
+    const natH = swapped ? image.naturalWidth : image.naturalHeight
+    const factor = Math.min(1, (area.clientWidth - 32) / natW, (area.clientHeight - 32) / natH)
+    const displayW = Math.max(1, Math.round(image.naturalWidth * factor * zoom))
+    const displayH = Math.max(1, Math.round(image.naturalHeight * factor * zoom))
+    image.style.width = displayW + 'px'
+    image.style.height = displayH + 'px'
+    image.style.transform = angle ? `rotate(${angle}deg)` : ''
+    frame.style.width = (swapped ? displayH : displayW) + 'px'
+    frame.style.height = (swapped ? displayW : displayH) + 'px'
+    $('page-label').textContent =
+      `${image.naturalWidth} × ${image.naturalHeight} · ${Math.round(factor * zoom * 100)}%` +
+      (angle ? ` · ${angle}°` : '')
   }
   actions({
     'prev-page': null,
     'next-page': null,
+    rotate: () => {
+      angle = (angle + 90) % 360
+      size()
+    },
     less: () => {
       zoom = Math.max(0.25, zoom / 1.25)
       size()
@@ -227,6 +241,7 @@ async function raster(v) {
     },
     fit: () => {
       zoom = 1
+      angle = 0
       size()
     },
   })
@@ -275,6 +290,7 @@ function textControls(node, label) {
   actions({
     'prev-page': null,
     'next-page': null,
+    rotate: null,
     less: () => font(-0.1),
     plus: () => font(0.1),
     fit: () => font(0),
@@ -300,6 +316,7 @@ function clear() {
   }
   $('outline-close').onclick = null
   $('surface').dataset.state = 'empty'
+  $('rotate').hidden = true
   $('viewer-bar').hidden = true
   for (const b of $('viewer-bar').querySelectorAll('button')) b.onclick = null
 }
@@ -359,6 +376,35 @@ window.addEventListener('keydown', (e) => {
   if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
     e.preventDefault()
     parent.postMessage({ type: 'step', delta: e.key === 'ArrowRight' ? 1 : -1 }, '*')
+    return
+  }
+  if (!active || $('viewer-bar').hidden) return
+  if (e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.key === '+' || e.key === '=') {
+      e.preventDefault()
+      $('plus').click()
+    } else if (e.key === '-') {
+      e.preventDefault()
+      $('less').click()
+    } else if (e.key === '0') {
+      e.preventDefault()
+      if ($('surface').dataset.paged) {
+        $('zoom-mode').value = 'width'
+        $('zoom-mode').dispatchEvent(new Event('change'))
+      } else {
+        $('fit').click()
+      }
+    }
+  } else if (
+    !e.ctrlKey &&
+    !e.altKey &&
+    !e.metaKey &&
+    e.key.toLowerCase() === 'r' &&
+    !$('rotate').hidden &&
+    !e.target.closest?.('input, select, textarea')
+  ) {
+    e.preventDefault()
+    $('rotate').click()
   }
 })
 parent.postMessage({ type: 'ready' }, '*')

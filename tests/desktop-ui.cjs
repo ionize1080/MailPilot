@@ -209,7 +209,47 @@ async function desktop() {
   await see(search, "document.querySelector('.snippet mark')?.textContent==='wanning@example'")
   await find(search, 'full', 'PO-\\d{6}')
   await see(search, "document.querySelectorAll('.result-row').length===3")
+  assert.equal(await evalIn(search, "document.querySelectorAll('.att-pill').length"), 3)
+  assert.match(await evalIn(search, "document.querySelector('#timing').textContent"), /ms · /)
   await capture(search, 'search')
+  // Test saved query popover, date/attachment filters, invalid regex feedback, and CSV export
+  await evalIn(search, "document.querySelector('#saved-btn').click()")
+  await see(search, "document.querySelector('#saved-popover').matches(':popover-open')")
+  await evalIn(search, "document.querySelector('.saved-head button').click()")
+  await see(search, "document.querySelectorAll('.saved-item').length===1")
+  await evalIn(search, "document.querySelector('#saved-popover').hidePopover()")
+  // Test CSV export
+  const csvPath = path.join(home, 'results-export.csv')
+  dialog.showSaveDialog = async () => ({ filePath: csvPath })
+  await evalIn(search, "document.querySelector('#export-csv').click()")
+  await see(search, "document.querySelector('#timing').textContent.includes('已导出 3 条记录')")
+  assert(fs.existsSync(csvPath))
+  const csvText = fs.readFileSync(csvPath, 'utf8')
+  assert(csvText.startsWith('\uFEFF收件时间,主题,发件人,文件夹,命中字段,附件数,匹配片段'))
+  assert(csvText.includes('PO-104826'))
+  // Test hasAttachment and custom date range filters
+  await find(search, 'subject', '.')
+  await see(search, "$('count').textContent==='20+'")
+  await evalIn(search, "document.querySelector('#has-attachment').click()")
+  await see(search, "$('count').textContent==='3' && !$('reset-filters').hidden")
+  await evalIn(search, "$('reset-filters').click()")
+  await see(search, "$('count').textContent==='20+' && $('reset-filters').hidden")
+  await evalIn(search, "$('date-range').value='custom';$('date-range').dispatchEvent(new Event('change'))")
+  await see(search, "!$('custom-dates').hidden")
+  await evalIn(search, "$('date-after').value='2026-11-10';$('date-after').dispatchEvent(new Event('change'))")
+  await see(search, "$('count').textContent==='3'")
+  await evalIn(search, "$('reset-filters').click()")
+  await see(search, "$('count').textContent==='20+' && $('reset-filters').hidden")
+  // Test invalid regex state and clear button
+  await find(search, 'subject', '[unclosed')
+  await see(search, "document.querySelector('#query').classList.contains('invalid') && !$('clear-pattern').hidden")
+  await evalIn(search, "$('clear-pattern').click()")
+  await see(search, "!$('pattern').value && !document.querySelector('#query').classList.contains('invalid') && $('clear-pattern').hidden")
+  // Restore saved query from popover and verify it searches PO-\d{6} again
+  await evalIn(search, "document.querySelector('#saved-btn').click()")
+  await see(search, "document.querySelector('.saved-apply')")
+  await evalIn(search, "document.querySelector('.saved-apply').click()")
+  await see(search, "document.querySelectorAll('.result-row').length===3 && $('pattern').value==='PO-\\\\d{6}'")
   await evalIn(search, "document.querySelector('.result-row').click()")
   const reader = search
   assert.equal(windows().length, 1)
@@ -238,6 +278,8 @@ async function desktop() {
     true
   )
   await capture(reader, 'reader')
+  await evalIn(reader, "document.querySelector('[aria-label=复制正文]').click()")
+  await see(reader, "document.querySelector('[aria-label=复制正文] span')?.textContent==='已复制'")
   await verifyAttachments(search)
   for (const [sort, first] of [
     ['date-asc', '请核对'],
@@ -493,6 +535,12 @@ async function verifyAttachments(win) {
       assert.equal(await inside("document.querySelector('img').naturalWidth"), ext === 'png' ? 80 : 12)
       await inside("document.querySelector('#plus').click()")
       assert.match(await inside("document.querySelector('#page-label').textContent"), /125%/)
+      if (ext === 'png') {
+        await inside("document.querySelector('#rotate').click()")
+        assert.match(await inside("document.querySelector('#page-label').textContent"), /90°/)
+        await inside("document.querySelector('#fit').click()")
+        assert(!/90°/.test(await inside("document.querySelector('#page-label').textContent")))
+      }
     }
     if (ext === 'xlsx') {
       assert.match(await inside("document.querySelector('#surface').innerText"), /采购清单/)

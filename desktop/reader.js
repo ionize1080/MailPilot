@@ -103,6 +103,7 @@ function createReader(root, cfg) {
     const author = el('div', 'author'),
       sender = f.sender?.[0] || ''
     const avatar = el('span', 'avatar', Array.from(displayName(sender).replace(/[（(]/, ''))[0] || '邮')
+    avatar.setAttribute('aria-hidden', 'true')
     const who = el('div', 'author-lines')
     who.append(el('span', 'field-label', '发件人'), marked('sender', 0, 'strong'))
     if (!sender) who.lastChild.textContent = '（无发件人）'
@@ -170,11 +171,19 @@ function createReader(root, cfg) {
           if (turn !== ticket) return
           const doc = frame.contentDocument
           doc.addEventListener('keydown', navigateMatch)
+          let resizeFrame = 0,
+            lastHeight = 0
           const resize = () => {
-            if (turn === ticket) {
-              const height = Math.ceil(doc.body.getBoundingClientRect().bottom + doc.defaultView.scrollY + 8)
-              frame.style.height = Math.max(120, height) + 'px'
-            }
+            if (resizeFrame) return
+            resizeFrame = requestAnimationFrame(() => {
+              resizeFrame = 0
+              if (turn !== ticket || !doc.body) return
+              const height = Math.max(120, Math.ceil(doc.body.getBoundingClientRect().bottom + doc.defaultView.scrollY + 8))
+              if (height !== lastHeight) {
+                lastHeight = height
+                frame.style.height = height + 'px'
+              }
+            })
           }
           bodyObserver = new ResizeObserver(resize)
           bodyObserver.observe(doc.body)
@@ -208,6 +217,30 @@ function createReader(root, cfg) {
       frame.srcdoc = rendered.html
       body.append(frame)
     }
+    const copyBtn = button(
+      '复制正文',
+      'copy',
+      async () => {
+        const summary = [
+          '主题：' + (f.subject?.[0] || '（无主题）'),
+          '发件人：' + (f.sender?.[0] || '（无发件人）'),
+          '时间：' + formatDate(f.received?.[0] || f.sent?.[0], true),
+          f.folder?.[0] ? '文件夹：' + f.folder[0] : '',
+          '',
+          f.body?.[0] || '',
+        ]
+          .filter((line, idx) => idx >= 4 || line)
+          .join('\n')
+        await api.copyText(summary)
+        const label = copyBtn.querySelector('span')
+        if (label) label.textContent = '已复制'
+        setTimeout(() => {
+          if (turn === ticket && label) label.textContent = '复制正文'
+        }, 1800)
+      },
+      'text-btn'
+    )
+    bar.append(copyBtn)
     const actions = $('reader-actions')
     actions.replaceChildren(
       bar,

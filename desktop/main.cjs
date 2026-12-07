@@ -1,5 +1,5 @@
 'use strict'
-const { app, BrowserWindow, ipcMain, dialog, nativeTheme, shell, session } = require('electron')
+const { app, BrowserWindow, clipboard, ipcMain, dialog, nativeTheme, shell, session } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const { spawn } = require('node:child_process')
@@ -247,6 +247,44 @@ handle('images', ['search', 'reader'], (v, allow) => {
 handle('link', ['search', 'reader'], (_v, link) => {
   const url = new URL(link)
   if (['https:', 'http:', 'mailto:'].includes(url.protocol)) return shell.openExternal(url.href)
+})
+handle('copyText', ['search', 'reader'], (_v, text) => {
+  if (typeof text !== 'string' || text.length > 5 * 1024 * 1024) throw Error('无法复制此内容')
+  clipboard.writeText(text)
+  return true
+})
+function csvCell(value) {
+  let text = String(value ?? '').replace(/\r?\n/g, ' ')
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text
+  return /[",]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text
+}
+handle('export', ['search'], async (v, rows) => {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 50000) throw Error('没有可导出的查找结果')
+  const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '')
+  const result = await dialog.showSaveDialog(v.win, {
+    title: '导出查找结果为 CSV',
+    defaultPath: `MailPilot-查找结果-${stamp}.csv`,
+    filters: [{ name: 'CSV 表格', extensions: ['csv'] }],
+  })
+  if (result.canceled || !result.filePath) return null
+  const header = ['收件时间', '主题', '发件人', '文件夹', '命中字段', '附件数', '匹配片段']
+  const lines = [header.map(csvCell).join(',')]
+  for (const row of rows) {
+    lines.push(
+      [row.received, row.subject, row.sender, row.folder, row.field, row.attachmentCount ?? 0, row.snippet]
+        .map(csvCell)
+        .join(',')
+    )
+  }
+  const temp = result.filePath + '.tmp'
+  try {
+    await fs.promises.writeFile(temp, '\uFEFF' + lines.join('\r\n') + '\r\n', 'utf8')
+    await fs.promises.rename(temp, result.filePath)
+  } catch (err) {
+    await fs.promises.rm(temp, { force: true }).catch(() => {})
+    throw err
+  }
+  return { count: rows.length, path: result.filePath }
 })
 if (!app.requestSingleInstanceLock(launch)) app.quit()
 else {

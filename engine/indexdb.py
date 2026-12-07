@@ -60,10 +60,10 @@ CREATE TRIGGER IF NOT EXISTS mail_removed AFTER DELETE ON mail BEGIN
 END;
 """
 
-def connect(path, cache=8):
+def connect(path, cache=8, check_same_thread=True):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(path, timeout=12)
+    db = sqlite3.connect(path, timeout=12, check_same_thread=check_same_thread)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA busy_timeout=12000")
     db.execute("PRAGMA cache_size=" + str(-1024 * max(1, min(int(cache), 64))))

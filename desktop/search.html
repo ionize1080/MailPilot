@@ -38,9 +38,25 @@
                   spellcheck="false"
                   autocomplete="off"
                   list="history"
-              /><datalist id="history"></datalist></label>
+              /><datalist id="history"></datalist
+                ><button
+                  type="button"
+                  id="clear-pattern"
+                  class="clear-btn"
+                  title="清空（Esc）"
+                  aria-label="清空表达式"
+                  hidden
+                ></button></label>
               <button type="button" id="case" title="区分大小写" aria-label="区分大小写" aria-pressed="false">
                 Aa</button
+              ><button
+                type="button"
+                id="saved-btn"
+                class="icon-btn query-tool"
+                title="收藏与正则模板"
+                aria-label="收藏与正则模板"
+                aria-haspopup="true"
+              ></button
               ><button class="primary" id="submit">查找</button>
             </form>
             <div class="filters">
@@ -52,13 +68,39 @@
                 ><select id="folder" aria-label="文件夹">
                   <option value="">全部文件夹</option>
                 </select></label
+              ><label
+                ><span>时间</span
+                ><select id="date-range" aria-label="收件时间">
+                  <option value="">不限时间</option>
+                  <option value="7">近 7 天</option>
+                  <option value="30">近 30 天</option>
+                  <option value="90">近 90 天</option>
+                  <option value="365">近 1 年</option>
+                  <option value="custom">自定义…</option>
+                </select></label
+              ><button
+                type="button"
+                id="has-attachment"
+                class="filter-toggle"
+                aria-pressed="false"
+                title="仅显示包含附件的邮件"
               >
+                含附件</button
+              ><button type="button" id="reset-filters" class="text-btn reset-filters" hidden>重置筛选</button>
+            </div>
+            <div id="custom-dates" class="custom-dates" hidden>
+              <label><span>起</span><input type="date" id="date-after" aria-label="开始日期" /></label>
+              <label><span>止</span><input type="date" id="date-before" aria-label="结束日期" /></label>
             </div>
           </section>
+          <div id="saved-popover" class="saved-popover" popover="auto" aria-label="收藏与正则模板"></div>
           <div id="notice" role="alert" hidden></div>
           <div class="results-head">
             <h2>查找结果 <span id="count" hidden></span></h2>
-            <label class="sort-control"><span>排序</span><select id="sort" aria-label="结果排序"></select></label>
+            <div class="results-tools">
+              <button type="button" id="export-csv" class="text-btn export-btn" title="导出已加载结果为 CSV 表格" hidden></button>
+              <label class="sort-control"><span>排序</span><select id="sort" aria-label="结果排序"></select></label>
+            </div>
           </div>
           <div id="timing" role="status"></div>
           <section id="results" aria-label="查找结果"></section>

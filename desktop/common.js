@@ -111,6 +111,9 @@ const paths = {
   text: 'M3 5h18v3m-9-3v15m-4 0h8',
   palette: 'M21 11c0 5-7 1-7 5 0 2 2 4-2 5a9 9 0 1 1 9-10ZM7 10h.1M10 6.5h.1M15 7h.1',
   find: 'M4 7h8M4 12h4M4 17h4 M19 14a4 4 0 1 1-8 0 4 4 0 0 1 8 0Zm-1 3 4 4',
+  star: 'M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z',
+  trash: 'M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13',
+  export: 'M12 3v12m-4-4 4 4 4-4 M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2',
 }
 function icon(key, size = 18) {
   const ns = 'http://www.w3.org/2000/svg',
@@ -222,18 +225,27 @@ function option(value, label) {
   o.value = value
   return o
 }
+const shortDateFmt = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: '2-digit',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+const longDateFmt = new Intl.DateTimeFormat('zh-CN', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  weekday: 'long',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
 function formatDate(value, long = false) {
   const d = new Date(value)
   if (!value || Number.isNaN(+d)) return value || ''
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: long ? 'long' : '2-digit',
-    day: 'numeric',
-    ...(long ? { weekday: 'long' } : {}),
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d)
+  return (long ? longDateFmt : shortDateFmt).format(d)
 }
 function markText(container, text, spans = [], visit) {
   let offset = 0

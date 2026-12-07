@@ -1,3 +1,5 @@
+import datetime
+from functools import lru_cache
 import json
 import re
 import sqlite3
@@ -13,6 +15,9 @@ MODES = {"subject": ("subject",), "subject_body": ("subject", "body"),
 SAFE_RUN = re.compile(r"[a-zA-Z0-9 _./:@#%+=,\u3400-\u9fff-]+")
 # Only plan the common subset for which Python re and regex VERSION0 agree.
 UNSUPPORTED = re.compile(r"\(\?(?!:)|\(\*|\\(?![dDsSwWbBAZntfr\\.^$|?*+()[\]{}\-/])|\[\[|&&|~~|--|\|\|")
+UNSUPPORTED_BRACE = re.compile(r"(?<!\\)\{(?![0-9]+(?:,[0-9]*)?\})")
+ADDRESS_RE = re.compile(r"(.+) <([^<>]+)>", re.DOTALL)
+DATE_ONLY_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 SORT_FIELDS = {"date": "date_sort", "sender": "sender_sort", "subject": "subject_sort"}
 SORTS = [f"{field}-{direction}" for field in SORT_FIELDS for direction in ("desc", "asc")]
@@ -51,8 +56,9 @@ def literal_clause(run):
     grams = dict.fromkeys(best[i:i+3] for i in (0, end // 3, end * 2 // 3, end))
     return "(" + " AND ".join('"' + g + '"' for g in grams) + ")"
 
+@lru_cache(maxsize=128)
 def candidates(pattern):
-    if UNSUPPORTED.search(pattern) or re.search(r"(?<!\\)\{(?![0-9]+(?:,[0-9]*)?\})", pattern):
+    if UNSUPPORTED.search(pattern) or UNSUPPORTED_BRACE.search(pattern):
         return ""
     try:
         tree = _parser.parse(pattern, 0)
@@ -88,26 +94,55 @@ def candidates(pattern):
     result = sequence(tree)
     return result if len(result) < 1800 else ""
 
-def query(args, cfg):
+@lru_cache(maxsize=64)
+def _compile_regex(pattern, case_sensitive):
     import regex
+    return regex.compile(pattern, regex.VERSION0 | (0 if case_sensitive else regex.IGNORECASE))
+
+
+def date_bound(value, inclusive_end=False):
+    if value is None:
+        return "", False
+    text = str(value).strip()
+    if not text:
+        return "", False
+    if DATE_ONLY_RE.fullmatch(text):
+        try:
+            day = datetime.date.fromisoformat(text)
+        except ValueError:
+            raise ValueError("日期格式无效，请使用 YYYY-MM-DD。") from None
+        if inclusive_end:
+            day = day + datetime.timedelta(days=1)
+        local_dt = datetime.datetime(day.year, day.month, day.day).astimezone()
+        return local_dt.astimezone(datetime.timezone.utc).replace(tzinfo=None).isoformat(timespec="microseconds"), True
+    try:
+        datetime.datetime.fromisoformat(text)
+    except (ValueError, OverflowError):
+        raise ValueError("日期格式无效，请使用 YYYY-MM-DD 或 ISO 时间。") from None
+    return date_order(text), False
+
+
+def query(args, cfg):
     pattern = args.get("pattern")
     if not isinstance(pattern, str) or not 1 <= len(pattern) <= 2048:
         raise ValueError("请输入 1 至 2048 个字符的正则表达式。")
     fields = MODES.get(args.get("mode", cfg["mode"]))
     if not fields:
         raise ValueError("未知搜索范围。")
-    compiled = regex.compile(pattern, regex.VERSION0 | (0 if args.get("caseSensitive", cfg["caseSensitive"]) else regex.IGNORECASE))
+    compiled = _compile_regex(pattern, bool(args.get("caseSensitive", cfg["caseSensitive"])))
     return fields, compiled
 
 
 def utf16(text):
+    if text.isascii():
+        return len(text)
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
 
 
 def subjects(key, value):
     yield value, 0
     if key in ("sender","onBehalf","to","cc","bcc","replyTo"):
-        address = re.fullmatch(r"(.+) <([^<>]+)>", value, re.DOTALL)
+        address = ADDRESS_RE.fullmatch(value)
         if address:
             for i in (1,2):
                 yield address[i], address.start(i)
@@ -187,14 +222,22 @@ def search(db, args, cfg, cancel=lambda:False, force_scan=False):
     if args.get("folder"):
         where.append("m.folder=?")
         params.append(args["folder"])
+    if args.get("hasAttachment"):
+        where.append("m.attachments NOT IN ('','[]')")
+    after_val, _ = date_bound(args.get("after"), inclusive_end=False)
+    if after_val:
+        where.append("m.date_sort>=?")
+        params.append(after_val)
+    before_val, before_exclusive = date_bound(args.get("before"), inclusive_end=True)
+    if before_val:
+        where.append("m.date_sort<?" if before_exclusive else "m.date_sort<=?")
+        params.append(before_val)
     sort = args.get("sort", "date-desc")
     order = ordering(sort, args.get("cursor"), where, params)
     where_sql = " WHERE " + " AND ".join(where) if where else ""
-    columns = "m.id,m.subject,m.sender,m.received,m.folder,m.store,m.entry"
+    columns = "m.id,m.subject,m.sender,m.received,m.folder,m.store,m.entry,m.attachments"
     if "body" in fields:
         columns += ",m.body"
-    if "attachment" in fields:
-        columns += ",m.attachments"
     if "sender" in fields:
         columns += ",m.metadata"
     sql = "SELECT " + columns + " FROM mail m" + where_sql + " ORDER BY " + order
@@ -209,7 +252,8 @@ def search(db, args, cfg, cancel=lambda:False, force_scan=False):
                 reason = "已取消" if cancel() else "已达到查询时间上限"
                 break
             scanned += 1
-            names = json.loads(row["attachments"]) if "attachment" in fields else []
+            raw_attachments = row["attachments"]
+            names = json.loads(raw_attachments) if ("attachment" in fields and raw_attachments not in ("", "[]")) else []
             available = {"subject": [row["subject"]], "attachment": names}
             if "sender" in fields:
                 available = message_fields(row["subject"], row["sender"], row["received"], row["folder"],
@@ -232,8 +276,10 @@ def search(db, args, cfg, cancel=lambda:False, force_scan=False):
                         begin, end = position
                         left, right = max(0, begin-32), begin+100
                         excerpt = value[left:right].replace("\n", " ").replace("\r", " ")
+                        att_count = len(names) if "attachment" in fields else (0 if raw_attachments in ("", "[]") else len(json.loads(raw_attachments)))
                         items.append({k:row[k] for k in ("id","subject","sender","received","folder")} |
                                      {"field":field, "snippet":excerpt, "key":mail_key(row["store"], row["entry"]),
+                                      "attachmentCount":att_count,
                                       "span":[utf16(value[left:begin]), utf16(value[left:min(end,right)])]})
                         if field in ("subject", "sender"):
                             items[-1]["fieldSpan"] = [utf16(value[:begin]), utf16(value[:end])]

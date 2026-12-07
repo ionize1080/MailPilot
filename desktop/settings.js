@@ -394,6 +394,14 @@ async function init() {
   }
   $('cancel').onclick = () => api.window('close')
   $('save').onclick = () => save().catch(report)
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault()
+      if (!$('save').disabled) save().catch(report)
+    } else if (e.key === 'Escape' && !e.isComposing && !document.querySelector('select:open')) {
+      api.window('close')
+    }
+  })
   api.on('settings', (data) => {
     const local = changed()
     saved = data.cfg

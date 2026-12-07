@@ -236,5 +236,63 @@ def attachments():
             else: raise AssertionError("incomplete transfer accepted")
         assert (folder/'同名.txt').read_bytes()==b'first' and not list(folder.glob('.mailpilot-*'))
         print("PASS Graph raw and legacy attachment lookup, duplicate names, cloud links, stale IDs and interrupted writes")
+
+def filters_and_pool():
+    import threading
+    from service import ConnectionPool, TOOLS
+    with tempfile.TemporaryDirectory() as tmp:
+        db_file = Path(tmp) / "filters.db"
+        with contextlib.closing(connect(db_file)) as db:
+            with db:
+                save(db, row(1, "Invoice Alpha") | {"received": "2026-11-01T08:00:00Z", "attachments": []})
+                save(db, row(2, "Invoice Beta") | {"received": "2026-11-10T12:00:00Z", "attachments": ["a.pdf", "b.xlsx"]})
+                save(db, row(3, "Invoice Gamma") | {"received": "2026-11-20T18:00:00Z", "attachments": ["c.docx"]})
+                save(db, row(4, "Invoice Delta") | {"received": "2026-11-25T09:00:00Z", "attachments": []})
+            # hasAttachment filter & attachmentCount
+            for force in (False, True):
+                res = search(db, dict(pattern="Invoice", mode="subject", hasAttachment=True), DEFAULTS, force_scan=force)
+                assert [h["subject"] for h in res["items"]] == ["Invoice Gamma", "Invoice Beta"]
+                assert [h["attachmentCount"] for h in res["items"]] == [1, 2]
+            # ISO timestamp bounds
+            bounded = search(db, dict(pattern="Invoice", mode="subject", after="2026-11-05T00:00:00Z", before="2026-11-21T00:00:00Z"), DEFAULTS)
+            bounded_scan = search(db, dict(pattern="Invoice", mode="subject", after="2026-11-05T00:00:00Z", before="2026-11-21T00:00:00Z"), DEFAULTS, force_scan=True)
+            assert bounded["items"] == bounded_scan["items"]
+            assert [h["subject"] for h in bounded["items"]] == ["Invoice Gamma", "Invoice Beta"]
+            # Date-only inclusive calendar day bounds
+            day_only = search(db, dict(pattern="Invoice", mode="subject", after="2026-11-09", before="2026-11-11"), DEFAULTS)
+            assert [h["subject"] for h in day_only["items"]] == ["Invoice Beta"]
+            # Combined date + hasAttachment + pagination
+            combined = search(db, dict(pattern="Invoice", mode="subject", after="2026-11-01T00:00:00Z", hasAttachment=True, limit=1), DEFAULTS)
+            assert len(combined["items"]) == 1 and combined["items"][0]["subject"] == "Invoice Gamma" and combined["next"]
+            page2 = search(db, dict(pattern="Invoice", mode="subject", after="2026-11-01T00:00:00Z", hasAttachment=True, limit=1, cursor=combined["next"]), DEFAULTS)
+            assert len(page2["items"]) == 1 and page2["items"][0]["subject"] == "Invoice Beta" and not page2["next"]
+            # Invalid date error
+            try:
+                search(db, dict(pattern="Invoice", mode="subject", after="not-a-date"), DEFAULTS)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("invalid date accepted")
+        # ConnectionPool reuse across worker threads
+        pool = ConnectionPool(max_size=2)
+        seen_ids = []
+        cfg_stub = DEFAULTS | {"indexDir": tmp}
+        with patch("service.db_path", return_value=db_file):
+            def worker():
+                with pool.checkout(cfg_stub) as conn:
+                    seen_ids.append(id(conn))
+                    assert conn.execute("SELECT count(*) FROM mail").fetchone()[0] == 4
+            for _ in range(3):
+                t = threading.Thread(target=worker)
+                t.start()
+                t.join()
+        assert len(set(seen_ids)) == 1, "expected pooled connection reuse across sequential threads"
+        pool.close_all()
+        # MCP search_mail tool schema includes new filter params
+        search_tool = next(t for t in TOOLS if t["name"] == "search_mail")
+        for prop in ("hasAttachment", "after", "before"):
+            assert prop in search_tool["inputSchema"]["properties"]
+        print("PASS date/attachment filters, attachmentCount, multi-thread SQLite pool reuse and MCP schema")
+
 if __name__=="__main__":
-    run();sort_pages();envelope();surrogate_mail();upgrade();graph_rounds();attachments()
+    run();sort_pages();envelope();surrogate_mail();upgrade();graph_rounds();attachments();filters_and_pool()

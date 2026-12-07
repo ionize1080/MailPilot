@@ -13,6 +13,8 @@ for (const name of [
   'link',
   'images',
   'attachment',
+  'export',
+  'copyText',
 ]) {
   api[name] = (...args) => ipcRenderer.invoke('mailpilot:' + name, ...args)
 }

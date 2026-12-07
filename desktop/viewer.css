@@ -68,9 +68,15 @@ body {
   justify-items: safe center;
   background: repeating-conic-gradient(var(--bg) 0 25%, var(--line) 0 50%) 0 0/18px 18px;
 }
+.image-frame {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
 .image-preview {
   display: block;
   object-fit: contain;
+  transition: transform 0.14s ease;
 }
 .document-text {
   max-width: 820px;
