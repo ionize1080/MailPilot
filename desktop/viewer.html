@@ -13,16 +13,39 @@
     <script type="module" src="viewer.js"></script>
   </head>
   <body>
-    <main id="surface" aria-label="文档内容"></main>
+    <div class="viewer-body">
+      <aside id="outline-pane" aria-label="文档书签" hidden>
+        <header><strong>书签与标题</strong><button id="outline-close" title="收起书签" aria-label="收起书签">‹</button></header>
+        <nav id="outline-items" aria-label="跳转到章节"></nav>
+        <p id="outline-status" role="status"></p>
+      </aside>
+      <main id="surface" tabindex="0" aria-label="文档内容"></main>
+    </div>
     <div id="viewer-state" role="status">正在打开附件…</div>
     <footer id="viewer-bar" hidden>
-      <button id="prev-page" aria-label="上一页" title="上一页">‹</button>
-      <span id="page-label"></span>
-      <button id="next-page" aria-label="下一页" title="下一页">›</button>
+      <button id="outline-toggle" class="paged-control" aria-expanded="false" aria-controls="outline-pane" title="打开或收起书签">书签</button>
+      <select id="page-mode" class="paged-control" aria-label="页面布局" title="页面布局">
+        <option value="continuous">单页连续</option><option value="spread">双页连续</option>
+        <option value="cover">双页 · 独立封面</option><option value="paged">单页翻阅</option>
+      </select>
+      <div class="control-group">
+        <button id="prev-page" aria-label="上一页" title="上一页（Page Up）">‹</button>
+        <span id="page-label"></span>
+        <label class="paged-control page-position"><input id="page-number" autocomplete="off" inputmode="numeric"
+          aria-label="跳转到页" title="输入页码并按回车（Ctrl+G）" /><span id="page-total"></span></label>
+        <button id="next-page" aria-label="下一页" title="下一页（Page Down）">›</button>
+      </div>
       <span class="spacer"></span>
-      <button id="less" aria-label="缩小" title="缩小">−</button>
-      <button id="fit" title="适合窗口">适合窗口</button>
-      <button id="plus" aria-label="放大" title="放大">＋</button>
+      <div class="control-group">
+        <button id="less" aria-label="缩小" title="缩小">−</button>
+        <button id="fit" title="适合窗口">适合窗口</button>
+        <label class="paged-control zoom-position" title="显示比例">
+          <span id="zoom-percent"></span>
+          <select id="zoom-mode" aria-label="缩放方式"><option value="width">适合页宽</option><option value="page">适合整页</option>
+            <option value="1">实际大小（100%）</option><option value="custom" hidden disabled>自定义比例</option></select>
+        </label>
+        <button id="plus" aria-label="放大" title="放大">＋</button>
+      </div>
     </footer>
   </body>
 </html>

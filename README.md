@@ -35,7 +35,11 @@ MailPilot 为 Windows 上的 Outlook 提供本地正则邮件查找和基于 Cha
 
 单击附件卡片可以预览，右键或点卡片上的“…”可以下载或复制单个附件。**下载全部**只需选择一次文件夹，有同名文件时自动编号。**复制全部**会把实际文件放入 Windows 剪贴板，可直接粘贴到资源管理器或新邮件。关闭 MailPilot 后仍可粘贴。
 
-预览中可切换同封邮件的附件，按 Esc 返回原邮件。PDF、Word 和 PowerPoint 支持分页，Excel 支持切换工作表，Markdown 显示标题和表格，图片可缩放。支持 DOCX、XLSX、PPTX 及常见旧版 DOC、XLS、PPT，也支持 CSV、TSV、TXT、PNG、JPEG、GIF、WebP、BMP 和 AVIF。部分旧文档使用内容预览呈现文字和表格。文件按需从经典 Outlook 或 Microsoft Graph 取得，在本机渲染。云端链接附件可在 Outlook 原件中打开。
+Word 和 PDF 默认单页连续阅读。滚轮可上下跨页，按住 Ctrl 滚动可围绕鼠标位置缩放。底栏可以切换双页连续、带独立封面的双页或单页翻阅。点击缩放百分比，可选适合页宽、适合整页或实际大小。
+
+点击左下角的 **书签** 可展开或收起导航窗格，每次打开文档时默认收起。Word 显示标题层级和命名书签，PDF 显示文件内置的书签。点击条目可直接跳转。按 Ctrl+G 输入页码，按 Enter 跳转。焦点在文档内时，可用 Home、End 跳到首尾，用 Page Up、Page Down 前后翻阅。按 Alt+← 或 Alt+→ 切换同封邮件的附件，按 Esc 返回邮件。
+
+经典 Word 97–2003 二进制 DOC 由随包组件在本机转换后排版，可显示原有分页、标题、表格和字符样式。少数旧格式会使用内容预览。下载与复制始终取回原始附件。PowerPoint 支持翻页，Excel 支持切换工作表，Markdown 支持标题和表格，图片可缩放。其他支持的格式包括 XLS、PPT、CSV、TSV、TXT、PNG、JPEG、GIF、WebP、BMP 和 AVIF。文件按需从经典 Outlook 或 Microsoft Graph 取得，云端链接附件可在 Outlook 原件中打开。
 
 单个文件的内置预览上限为 96 MiB，文本预览最多读取前 512 KiB，下载和复制可取得完整原件。预览临时文件随桌面进程退出清理。可粘贴的文件暂存在本用户 MailPilot 数据目录的 AttachmentClipboard 内，之后复制附件时会清理超过七天的旧批次。
 
@@ -88,4 +92,4 @@ Chatbox 由上游 v1.20.3 固定提交 d3cd0ad1e6a1127bbbf3991bb5296c181f4cbdeb 
 
 ## 构建
 
-在 64 位 Windows 上准备 Python 3.12、Git、Node/npm、.NET Framework 4.8 和 Office PIA / Extensibility 编译引用，运行根目录 build.ps1。脚本从固定提交构建 Chatbox，校验并打包 Windows 运行组件。最终 ZIP 和 SHA-256 位于 dist。Windows 桌面使用者只需解压发布包。源码采用 GPL-3.0，第三方说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+在 64 位 Windows 上准备 Python 3.12、Git、Node/npm、.NET SDK 8 或更新版本、.NET Framework 4.8 和 Office PIA / Extensibility 编译引用，运行根目录 build.ps1。脚本从固定提交构建 Chatbox 和 DOC 转换器，校验并打包 Windows 运行组件。最终 ZIP 和 SHA-256 位于 dist。Windows 桌面使用者只需解压发布包。源码采用 GPL-3.0，第三方说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。

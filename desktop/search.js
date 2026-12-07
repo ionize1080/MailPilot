@@ -449,7 +449,7 @@ async function init() {
     }
   })
   input.focus()
-  await api.mail('auto').catch(report)
+  if (cfg.autoRefresh) api.mail('auto').catch(report)
   await status()
   poll = setInterval(status, 2200)
 }

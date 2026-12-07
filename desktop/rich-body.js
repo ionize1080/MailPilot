@@ -1,6 +1,6 @@
 'use strict'
 // Original author styles are only installed inside a scriptless, isolated mail document.
-function mailDocument(data, cfg, external) {
+export function mailDocument(data, cfg, external) {
   let remote = false
   const images = new Map()
   for (const [key, dataUrl] of Object.entries(data.inlineImages)) images.set(key.toLowerCase(), dataUrl)
@@ -83,7 +83,7 @@ function mailDocument(data, cfg, external) {
   return { html: '<!doctype html>' + doc.outerHTML, remote }
 }
 
-function visibleMailText(doc) {
+export function visibleMailText(doc) {
   const nodes = [],
     pieces = []
   let length = 0
@@ -120,7 +120,7 @@ function visibleMailText(doc) {
   return { text: pieces.join(''), nodes }
 }
 
-function markMailBody(doc, nodes, spans) {
+export function markMailBody(doc, nodes, spans) {
   const groups = spans.map(() => [])
   let first = 0
   for (const { node, start, end } of nodes) {

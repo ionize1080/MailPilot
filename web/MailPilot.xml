@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0" xsi:type="MailApp">
- <Id>fba848b5-d27e-4e60-8ce7-a5f587df65bb</Id><Version>1.1.0.0</Version>
+ <Id>fba848b5-d27e-4e60-8ce7-a5f587df65bb</Id><Version>1.2.0.0</Version>
  <ProviderName>MailPilot</ProviderName><DefaultLocale>zh-CN</DefaultLocale>
  <DisplayName DefaultValue="MailPilot"/><Description DefaultValue="打开本机的正则邮件查找与 AI 助手。"/>
  <IconUrl DefaultValue="https://ionize1080.github.io/MailPilot/icon-32.png"/>
@@ -18,11 +18,23 @@
  <ExtensionPoint xsi:type="MessageReadCommandSurface"><OfficeTab id="TabDefault"><Group id="MailPilot.Read">
  <Label resid="Label"/><Control xsi:type="Button" id="MailPilot.Open"><Label resid="Label"/>
  <Supertip><Title resid="Label"/><Description resid="Tip"/></Supertip><Icon>
- <bt:Image size="16" resid="I16"/><bt:Image size="32" resid="I32"/><bt:Image size="80" resid="I80"/>
+ <bt:Image size="16" resid="I16"/>
+ <bt:Image size="20" resid="I20"/>
+ <bt:Image size="24" resid="I24"/>
+ <bt:Image size="32" resid="I32"/>
+ <bt:Image size="40" resid="I40"/>
+ <bt:Image size="48" resid="I48"/>
+ <bt:Image size="64" resid="I64"/>
+ <bt:Image size="80" resid="I80"/>
  </Icon><Action xsi:type="ShowTaskpane"><SourceLocation resid="Pane"/></Action></Control>
  </Group></OfficeTab></ExtensionPoint></DesktopFormFactor></Host></Hosts>
  <Resources><bt:Images><bt:Image id="I16" DefaultValue="https://ionize1080.github.io/MailPilot/icon-16.png"/>
+ <bt:Image id="I20" DefaultValue="https://ionize1080.github.io/MailPilot/icon-20.png"/>
+ <bt:Image id="I24" DefaultValue="https://ionize1080.github.io/MailPilot/icon-24.png"/>
  <bt:Image id="I32" DefaultValue="https://ionize1080.github.io/MailPilot/icon-32.png"/>
+ <bt:Image id="I40" DefaultValue="https://ionize1080.github.io/MailPilot/icon-40.png"/>
+ <bt:Image id="I48" DefaultValue="https://ionize1080.github.io/MailPilot/icon-48.png"/>
+ <bt:Image id="I64" DefaultValue="https://ionize1080.github.io/MailPilot/icon-64.png"/>
  <bt:Image id="I80" DefaultValue="https://ionize1080.github.io/MailPilot/icon-80.png"/></bt:Images>
  <bt:Urls><bt:Url id="Pane" DefaultValue="https://ionize1080.github.io/MailPilot/"/></bt:Urls>
  <bt:ShortStrings><bt:String id="Label" DefaultValue="MailPilot"/></bt:ShortStrings>
@@ -33,11 +45,23 @@
  <ExtensionPoint xsi:type="MessageReadCommandSurface"><OfficeTab id="TabDefault"><Group id="MailPilot.Read">
  <Label resid="Label"/><Control xsi:type="Button" id="MailPilot.Open"><Label resid="Label"/>
  <Supertip><Title resid="Label"/><Description resid="Tip"/></Supertip><Icon>
- <bt:Image size="16" resid="I16"/><bt:Image size="32" resid="I32"/><bt:Image size="80" resid="I80"/>
+ <bt:Image size="16" resid="I16"/>
+ <bt:Image size="20" resid="I20"/>
+ <bt:Image size="24" resid="I24"/>
+ <bt:Image size="32" resid="I32"/>
+ <bt:Image size="40" resid="I40"/>
+ <bt:Image size="48" resid="I48"/>
+ <bt:Image size="64" resid="I64"/>
+ <bt:Image size="80" resid="I80"/>
  </Icon><Action xsi:type="ShowTaskpane"><SourceLocation resid="Pane"/></Action></Control>
  </Group></OfficeTab></ExtensionPoint></DesktopFormFactor></Host></Hosts>
  <Resources><bt:Images><bt:Image id="I16" DefaultValue="https://ionize1080.github.io/MailPilot/icon-16.png"/>
+ <bt:Image id="I20" DefaultValue="https://ionize1080.github.io/MailPilot/icon-20.png"/>
+ <bt:Image id="I24" DefaultValue="https://ionize1080.github.io/MailPilot/icon-24.png"/>
  <bt:Image id="I32" DefaultValue="https://ionize1080.github.io/MailPilot/icon-32.png"/>
+ <bt:Image id="I40" DefaultValue="https://ionize1080.github.io/MailPilot/icon-40.png"/>
+ <bt:Image id="I48" DefaultValue="https://ionize1080.github.io/MailPilot/icon-48.png"/>
+ <bt:Image id="I64" DefaultValue="https://ionize1080.github.io/MailPilot/icon-64.png"/>
  <bt:Image id="I80" DefaultValue="https://ionize1080.github.io/MailPilot/icon-80.png"/></bt:Images>
  <bt:Urls><bt:Url id="Pane" DefaultValue="https://ionize1080.github.io/MailPilot/"/></bt:Urls>
  <bt:ShortStrings><bt:String id="Label" DefaultValue="MailPilot"/></bt:ShortStrings>

@@ -11,7 +11,7 @@ function createReader(root, cfg) {
       <span id="match-count" role="status"></span><div id="match-actions"></div></footer>`
   root.querySelector('.empty-art').append(icon('book', 32))
   const warn = (e) => report(e, $('reader-notice'))
-  const attachments = createAttachmentUI(warn)
+  let attachments, bodyTools, fileTools
   let query,
     message,
     format,
@@ -79,7 +79,7 @@ function createReader(root, cfg) {
     if (y < viewer.top || y > viewer.bottom - 20) mark.scrollIntoView({ block: 'center' })
   }
   function navigateMatch(e) {
-    if (e.key === 'F3' && query && !root.hidden && !attachments.isOpen()) {
+    if (e.key === 'F3' && query && !root.hidden && !attachments?.isOpen()) {
       e.preventDefault()
       jump(e.shiftKey ? -1 : 1)
     }
@@ -123,6 +123,7 @@ function createReader(root, cfg) {
     for (const key of extraKeys) addField(details, key)
     head.append(details)
     if (f.attachment?.length) {
+      attachments ||= fileTools.createAttachmentUI(warn)
       head.append(attachments.cards(message, query, (i) => marked('attachment', i, 'b')))
     }
     letter.append(head)
@@ -149,7 +150,7 @@ function createReader(root, cfg) {
       frame.title = '原始邮件正文'
       frame.setAttribute('sandbox', 'allow-same-origin')
       frame.referrerPolicy = 'no-referrer'
-      const rendered = mailDocument(message, cfg, external)
+      const rendered = bodyTools.mailDocument(message, cfg, external)
       if (rendered.remote && !external)
         bar.prepend(
           button(
@@ -190,10 +191,10 @@ function createReader(root, cfg) {
             if (e.isTrusted && /^(https?:|mailto:)/i.test(href)) api.link(href).catch(warn)
           })
           if (cfg.showHighlights && ['subject_body', 'all', 'full'].includes(query.mode)) {
-            const { nodes, text } = visibleMailText(doc),
+            const { nodes, text } = bodyTools.visibleMailText(doc),
               matches = await api.mail('preview_marks', { ...query, text })
             if (turn !== ticket) return
-            const found = markMailBody(doc, nodes, matches.marks.body?.[0] || [])
+            const found = bodyTools.markMailBody(doc, nodes, matches.marks.body?.[0] || [])
             groups.push(...found)
             if (matches.partial) warn(matches.partial)
             if ((message.marks.body?.[0]?.length || 0) > found.length)
@@ -233,7 +234,7 @@ function createReader(root, cfg) {
     groups = []
     selected = -1
     bodyObserver?.disconnect()
-    attachments.reset()
+    attachments?.reset()
     $('letter').replaceChildren()
     $('reader-actions').replaceChildren()
     $('location').replaceChildren()
@@ -251,8 +252,13 @@ function createReader(root, cfg) {
     root.dataset.state = 'loading'
     $('reader-prompt').textContent = '正在读取邮件…'
     try {
-      const result = await api.mail('detail', q)
+      const [result, body, files] = await Promise.all([
+        api.mail('detail', q), import('./rich-body.js'), import('./attachment-ui.js'),
+        import('./node_modules/dompurify/dist/purify.min.js'),
+      ])
       if (turn !== ticket) return
+      bodyTools = body
+      fileTools = files
       message = result
       format = cfg.readerFormat
       $('reader-scroll').scrollTop = 0

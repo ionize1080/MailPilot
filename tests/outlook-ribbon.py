@@ -1,5 +1,6 @@
 """Verify actual classic Outlook ribbon load and invoke its Settings callback."""
 import ctypes
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -23,6 +24,8 @@ try:
     assert item.Connect, "MailPilot did not connect at Outlook startup."
     assert item.Object is not None and item.Object.RibbonReady, "Missing Outlook ribbon onLoad."
     exe=Path(item.Object.LoadedPath).with_name("MailPilot.exe")
+    if os.environ.get("MAILPILOT_QA_BUNDLE"):
+        assert exe.parent.resolve() == Path(os.environ["MAILPILOT_QA_BUNDLE"]).resolve(), exe
     with tempfile.TemporaryDirectory() as tmp:
         report=Path(tmp)/"outlook.txt"
         subprocess.run([str(exe),"diagnose",str(report)],check=True,timeout=20)

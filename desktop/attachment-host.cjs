@@ -4,6 +4,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { Readable } = require('node:stream')
 const { randomUUID } = require('node:crypto')
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
+const convert = promisify(execFile)
 
 const origin = 'mailpilot-preview://local'
 const frameURL = origin + '/viewer.html'
@@ -44,27 +47,34 @@ async function serve(request) {
   if (
     raw
       ? !file
-      : !/^(viewer\.(?:html|js|css)|legacy-preview\.mjs|ui\.css|node_modules\/(?:@silurus\/(?:ooxml|ooxml-legacy-office)\/dist|office-oxide-wasm\/web|pdfjs-dist\/(?:build|wasm|iccs|cmaps|standard_fonts)|dompurify\/dist|marked\/lib)\/[^:]+)$/.test(
+      : !/^(viewer\.(?:html|js|css)|(?:legacy-preview|page-view|document-view|word-outline)\.mjs|ui\.css|node_modules\/(?:@silurus\/(?:ooxml|ooxml-legacy-office)\/dist|office-oxide-wasm\/web|pdfjs-dist\/(?:build|wasm|iccs|cmaps|standard_fonts)|dompurify\/dist|marked\/lib)\/[^:]+)$/.test(
           asset
         )
   )
     return new Response(null, { status: 404 })
   const local = raw ? file.path : path.join(__dirname, ...parts)
   try {
+    if (!raw) {
+      // These are fixed, bundled modules/fonts. One read avoids a stat and
+      // dozens of stream chunks per worker or WASM file on the startup path.
+      const body = await fs.promises.readFile(local)
+      return new Response(body, { headers: {
+        'Content-Type': types[path.extname(local)] || 'application/octet-stream',
+        'Content-Length': String(body.length), 'X-Content-Type-Options': 'nosniff',
+      } })
+    }
     const { size } = await fs.promises.stat(local)
     let start = 0,
       end = size - 1,
       status = 200
     const headers = {
-      'Content-Type': raw
-        ? 'application/octet-stream'
-        : types[path.extname(local)] || 'application/octet-stream',
+      'Content-Type': 'application/octet-stream',
+      'Content-Security-Policy': "default-src 'none'",
       'X-Content-Type-Options': 'nosniff',
       'Accept-Ranges': 'bytes',
     }
-    if (raw) headers['Content-Security-Policy'] = "default-src 'none'"
     const range = request.headers.get('range')
-    if (raw && range) {
+    if (range) {
       const bounds = /^bytes=(\d+)-(\d*)$/.exec(range)
       if (!bounds || +bounds[1] >= size || (bounds[2] && +bounds[2] < +bounds[1]))
         return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + size } })
@@ -98,6 +108,31 @@ function reset(v) {
   for (const file of v.previews?.values() || []) discard(file)
   v.previews = new Map()
 }
+async function convertDoc(item, signal) {
+  const header = Buffer.alloc(8)
+  const input = await fs.promises.open(item.path, 'r')
+  try {
+    await input.read(header, 0, header.length, 0)
+  } finally {
+    await input.close()
+  }
+  if (header.toString('hex') !== 'd0cf11e0a1b11ae1') return
+  const output = item.path + '.docx'
+  try {
+    await convert(path.join(__dirname, '../Runtime/DocPreview/MailPilot.DocPreview.exe'), [item.path, output], {
+      signal, timeout: 15000, windowsHide: true, maxBuffer: 4096,
+    })
+    const size = (await fs.promises.stat(output)).size
+    if (!size || size > limit) return
+    await fs.promises.unlink(item.path)
+    Object.assign(item, { path: output, size, renderExt: 'docx' })
+  } catch (error) {
+    if (signal.aborted) throw error
+    // A DOC outside the converter's subset can still open in the bundled binary reader.
+  } finally {
+    if (item.path !== output) await fs.promises.rm(output, { force: true })
+  }
+}
 async function preview(v, worker, args, file, ticket, signal) {
   if (ticket !== v.previewTicket) throw Error('已切换附件')
   if (file.size > limit) throw Error('此附件超过 96 MiB，可下载后查看。')
@@ -113,6 +148,8 @@ async function preview(v, worker, args, file, ticket, signal) {
       await worker.call('attachment_transfer', { ...args, action: 'preview', destination: item.path }, signal)
       item.size = (await fs.promises.stat(item.path)).size
       if (item.size > limit) throw Error('此附件超过 96 MiB，可下载后查看。')
+      if (path.extname(file.name).toLowerCase() === '.doc') await convertDoc(item, signal)
+      signal.throwIfAborted()
       if (v.previews !== cache || v.win.isDestroyed()) throw Error('阅读窗已关闭')
       blobs.set(token, item)
     } catch (e) {
@@ -128,7 +165,7 @@ async function preview(v, worker, args, file, ticket, signal) {
     cache.delete(k)
     discard(old)
   }
-  return { url: origin + '/file/' + item.token, size: item.size }
+  return { url: origin + '/file/' + item.token, size: item.size, renderExt: item.renderExt }
 }
 async function handle(v, worker, action, request) {
   if (action === 'dismiss') {

@@ -3,7 +3,6 @@ import re
 import sqlite3
 import time
 from re import _constants as op, _parser
-import regex
 from indexdb import terms, unpack_body, mail_key, date_order, text_order
 from message import message_fields
 
@@ -90,6 +89,7 @@ def candidates(pattern):
     return result if len(result) < 1800 else ""
 
 def query(args, cfg):
+    import regex
     pattern = args.get("pattern")
     if not isinstance(pattern, str) or not 1 <= len(pattern) <= 2048:
         raise ValueError("请输入 1 至 2048 个字符的正则表达式。")

@@ -12,6 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from preview_fixtures import create
 files_dir = Path(os.environ["MAILPILOT_HOME"]) / "originals"
 create(files_dir)
+legacy_word = files_dir/"交付说明.doc"
+if not legacy_word.exists():
+    # The CI runner uses the same synthetic 120-page document saved as Word 97.
+    legacy_word.write_bytes((Path(__file__).parent/"fixtures/paginated-table.doc").read_bytes())
 assert os.environ.get("MAILPILOT_HOME") and not cfg["autoRefresh"]
 assert db_path(cfg).is_relative_to(Path(os.environ["MAILPILOT_HOME"]).resolve())
 with contextlib.closing(connect(db_path(cfg))) as db, db:
@@ -39,7 +43,7 @@ with contextlib.closing(connect(db_path(cfg))) as db, db:
         names = [attachment]
         (files_dir/attachment).write_bytes((files_dir/"报价单.xlsx").read_bytes())
         if i == 0:
-            names += ["确认书.pdf", "交付说明.docx", "进度汇报.pptx", "记录.md", "说明.txt", "签名.png", "数据.csv", "收货照片", "缩略图.webp"]
+            names += ["确认书.pdf", "交付说明.docx", "进度汇报.pptx", "记录.md", "说明.txt", "签名.png", "数据.csv", "收货照片", "缩略图.webp", "无书签.pdf"]
             names.extend(p.name for p in files_dir.iterdir() if p.suffix in (".doc",".xls",".ppt"))
         meta["files"] = [dict(name=name,size=(files_dir/name).stat().st_size,
                               type="image/jpeg" if name == "收货照片" else "") for name in names]

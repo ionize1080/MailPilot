@@ -6,7 +6,7 @@ using System.Reflection;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 namespace MailPilot {
     internal static class App {
         public static readonly string Root=Path.GetDirectoryName(typeof(App).Assembly.Location);
@@ -23,7 +23,6 @@ namespace MailPilot {
             Process.Start(ps);
         }
         [STAThread] static int Main(string[] args) {
-            Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             try {
                 string a=args.Length==0?"manager":args[0];
                 if(a.StartsWith("mailpilot:",StringComparison.OrdinalIgnoreCase)){
@@ -45,7 +44,9 @@ namespace MailPilot {
                         if(args.Length!=2) return 2;
                         File.WriteAllText(args[1], OutlookDiagnostics.Report()); return 0;
                     case "ai": case "search": case "settings": Launch(a); return 0;
-                    case "manager": Application.Run(new Manager()); return 0;
+                    case "manager":
+                        Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
+                        Application.Run(new Manager()); return 0;
                     default: return 2;
                 }
             } catch(Exception e){Error(e);return 1;}

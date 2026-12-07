@@ -168,7 +168,7 @@ class Session:
             if not cfg.get("autoRefresh"):
                 return
             with database(cfg) as db:
-                if time.time()-status(db)["lastSync"] < cfg["refreshMinutes"]*60:
+                if time.time()-state(db, "lastSync", 0) < cfg["refreshMinutes"]*60:
                     return
         self.index_cancel = threading.Event()
         cancel = self.index_cancel
@@ -229,7 +229,7 @@ class Session:
                         versions = ["2025-11-25","2025-06-18","2025-03-26","2024-11-05"]
                         version = p.get("protocolVersion")
                         result = {"protocolVersion":version if version in versions else versions[0],"capabilities":{"tools":{}},
-                                  "serverInfo":{"name":"MailPilot","version":"0.3.1"}}
+                                  "serverInfo":{"name":"MailPilot","version":"0.4.0"}}
                     elif method == "tools/list":
                         result = {"tools":TOOLS}
                         try:

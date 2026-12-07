@@ -1,7 +1,6 @@
 const $ = (id) => document.getElementById(id)
 const officeDir = './node_modules/@silurus/ooxml/dist/'
 const legacyDir = './node_modules/@silurus/ooxml-legacy-office/dist/'
-const pdfDir = './node_modules/pdfjs-dist/'
 let active
 function pageInfo(index, total, unit = '页') {
   $('page-label').textContent = `第 ${index + 1} / ${total} ${unit}`
@@ -49,16 +48,14 @@ async function office(v) {
   const isSheet = v.kind === 'sheet',
     isWord = v.kind === 'word',
     fmt = isSheet ? 'xlsx' : isWord ? 'docx' : 'pptx'
-  const legacy = ['doc', 'xls', 'ppt'].includes(v.ext)
-  const [lib, addOn, data] = await Promise.all([
+  const legacy = ['doc', 'xls', 'ppt'].includes(v.renderExt || v.ext)
+  const [lib, addOn, data, pages] = await Promise.all([
     import(officeDir + fmt + '.mjs'),
     legacy ? import(legacyDir + v.ext + '.mjs') : {},
     bytes(v).then((r) => r.arrayBuffer()),
+    isWord ? import('./document-view.mjs') : null,
   ])
   v.signal.throwIfAborted()
-  const box = mount('div', isSheet ? 'sheet-mount' : 'canvas-mount')
-  const canvas = document.createElement('canvas')
-  if (!isSheet) box.append(canvas)
   const page = (i, n) => {
     if (v === active && n) pageInfo(i, n, isSheet ? '张工作表' : isWord ? '页' : '张幻灯片')
   }
@@ -93,14 +90,25 @@ async function office(v) {
     const factory = isWord ? addOn.createLegacyDoc : isSheet ? addOn.createLegacyXls : addOn.createLegacyPpt
     opts[key] = factory({ moduleUrl: urls[0], wasmUrl: urls[1] })
   }
+  if (isWord) {
+    try {
+      await pages.openWord(v, lib, data, opts)
+    } catch (e) {
+      if (!legacy || e.code !== 'unsupported-content') throw e
+      v.signal.throwIfAborted()
+      await legacyContent(v)
+    }
+    return
+  }
+  const box = mount('div', isSheet ? 'sheet-mount' : 'canvas-mount')
+  const canvas = document.createElement('canvas')
+  if (!isSheet) box.append(canvas)
   const delimited = ['csv', 'tsv'].includes(v.ext)
   if (delimited) box.append(canvas)
   const viewer = delimited
     ? new lib.XlsxSheetViewer(canvas, opts)
     : isSheet
     ? new lib.XlsxViewer(box, opts)
-    : isWord
-    ? new lib.DocxViewer(canvas, opts)
     : new lib.PptxViewer(canvas, opts)
   v.cleanup = () => viewer.destroy()
   try {
@@ -114,8 +122,8 @@ async function office(v) {
     return
   }
   v.signal.throwIfAborted()
-  const previous = () => (isWord ? viewer.prevPage() : isSheet ? viewer.prevSheet() : viewer.prevSlide())
-  const next = () => (isWord ? viewer.nextPage() : isSheet ? viewer.nextSheet() : viewer.nextSlide())
+  const previous = () => (isSheet ? viewer.prevSheet() : viewer.prevSlide())
+  const next = () => (isSheet ? viewer.nextSheet() : viewer.nextSlide())
   actions({
     'prev-page': isSheet ? null : previous,
     'next-page': isSheet ? null : next,
@@ -124,7 +132,7 @@ async function office(v) {
     fit: () => (isSheet ? viewer.setScale(1) : viewer.fitPage()),
   })
   if (isSheet) page(viewer.sheetIndex, viewer.sheetCount)
-  else page(isWord ? viewer.currentPage : viewer.slideIndex, isWord ? viewer.pageCount : viewer.slideCount)
+  else page(viewer.slideIndex, viewer.slideCount)
 }
 async function legacyContent(v) {
   const parser = new Worker('./legacy-preview.mjs', { type: 'module' })
@@ -181,81 +189,6 @@ function cleanDocument(html) {
     ],
     ALLOWED_ATTR: [],
   })
-}
-async function pdf(v) {
-  const lib = await import(pdfDir + 'build/pdf.min.mjs')
-  v.signal.throwIfAborted()
-  lib.GlobalWorkerOptions.workerSrc = new URL(pdfDir + 'build/pdf.worker.min.mjs', location.href).href
-  const task = lib.getDocument({
-    url: v.url,
-    cMapUrl: pdfDir + 'cmaps/',
-    cMapPacked: true,
-    standardFontDataUrl: pdfDir + 'standard_fonts/',
-    wasmUrl: pdfDir + 'wasm/',
-    iccUrl: pdfDir + 'iccs/',
-    isEvalSupported: false,
-    enableXfa: false,
-    useSystemFonts: true,
-  })
-  v.cleanup = () => task.destroy().catch(() => {})
-  const doc = await task.promise
-  v.signal.throwIfAborted()
-  const holder = mount('div', 'canvas-mount')
-  let number = 1,
-    zoom = 1,
-    revision = 0,
-    rendering
-  async function draw() {
-    const turn = ++revision
-    rendering?.cancel()
-    const page = await doc.getPage(number)
-    if (turn !== revision || v !== active) return
-    const natural = page.getViewport({ scale: 1 })
-    const area = $('surface')
-    const scale =
-      Math.min((area.clientWidth - 32) / natural.width, (area.clientHeight - 32) / natural.height) * zoom
-    const viewport = page.getViewport({ scale: Math.max(0.05, scale) })
-    const dpr = Math.min(devicePixelRatio, 2, Math.sqrt(8000000 / (viewport.width * viewport.height)))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.ceil(viewport.width * dpr)
-    canvas.height = Math.ceil(viewport.height * dpr)
-    canvas.style.width = viewport.width + 'px'
-    canvas.style.height = viewport.height + 'px'
-    rendering = page.render({ canvas, viewport, transform: [dpr, 0, 0, dpr, 0, 0] })
-    try {
-      await rendering.promise
-    } catch (e) {
-      if (e.name !== 'RenderingCancelledException') throw e
-      return
-    }
-    if (turn !== revision || v !== active) return
-    holder.replaceChildren(canvas)
-    pageInfo(number - 1, doc.numPages)
-  }
-  actions({
-    'prev-page': () => {
-      number = Math.max(1, number - 1)
-      return draw()
-    },
-    'next-page': () => {
-      number = Math.min(doc.numPages, number + 1)
-      return draw()
-    },
-    less: () => {
-      zoom = Math.max(0.5, zoom / 1.25)
-      return draw()
-    },
-    plus: () => {
-      zoom = Math.min(4, zoom * 1.25)
-      return draw()
-    },
-    fit: () => {
-      zoom = 1
-      return draw()
-    },
-  })
-  await draw()
-  v.resize = draw
 }
 async function raster(v) {
   const mime = { jpg: 'jpeg', ico: 'x-icon' }[v.ext] || v.ext
@@ -353,6 +286,19 @@ function clear() {
   active = null
   clearTimeout(resizeTimer)
   $('surface').replaceChildren()
+  delete $('surface').dataset.paged
+  delete $('viewer-bar').dataset.paged
+  $('outline-pane').hidden = true
+  $('outline-items').replaceChildren()
+  $('page-total').textContent = ''
+  $('page-number').value = ''
+  $('outline-status').textContent = ''
+  $('outline-toggle').setAttribute('aria-expanded', 'false')
+  for (const id of ['page-mode', 'zoom-mode', 'page-number']) {
+    const control = $(id)
+    control.onchange = control.onfocus = control.onblur = control.onkeydown = null
+  }
+  $('outline-close').onclick = null
   $('surface').dataset.state = 'empty'
   $('viewer-bar').hidden = true
   for (const b of $('viewer-bar').querySelectorAll('button')) b.onclick = null
@@ -361,6 +307,7 @@ async function open(data) {
   clear()
   const abort = new AbortController()
   const v = (active = { ...data, abort, signal: abort.signal })
+  v.fail = error => showError(v, error)
   document.documentElement.dataset.theme = v.theme
   $('surface').replaceChildren()
   $('surface').dataset.kind = v.kind
@@ -371,7 +318,7 @@ async function open(data) {
   $('viewer-bar').hidden = true
   try {
     if (v.kind === 'image') await raster(v)
-    else if (v.kind === 'pdf') await pdf(v)
+    else if (v.kind === 'pdf') await (await import('./document-view.mjs')).openPDF(v)
     else if (['word', 'sheet', 'slides'].includes(v.kind)) await office(v)
     else await textPreview(v)
     if (v !== active) return
@@ -386,14 +333,27 @@ let resizeTimer
 window.addEventListener('resize', () => {
   clearTimeout(resizeTimer)
   resizeTimer = setTimeout(() => {
-    if (active?.resize) Promise.resolve(active.resize()).catch((e) => showError(active, e))
+    const view = active
+    if (view?.resize) Promise.resolve(view.resize()).catch((e) => showError(view, e))
   }, 90)
 })
 window.addEventListener('message', (e) => {
   if (e.source !== parent) return
+  if (e.data?.type === 'prepare') {
+    clear()
+    const format = { word: 'docx', slides: 'pptx', sheet: 'xlsx' }[e.data.kind]
+    if (format) import(officeDir + format + '.mjs').catch(() => {})
+    if (e.data.kind === 'pdf') import('./node_modules/pdfjs-dist/build/pdf.min.mjs').catch(() => {})
+    if (e.data.kind === 'pdf' || e.data.kind === 'word') import('./document-view.mjs').catch(() => {})
+  }
   if (e.data?.type === 'clear') clear()
   if (e.data?.type === 'open' && e.data.url?.startsWith(location.origin + '/file/')) open(e.data)
 })
+$('surface').addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || !e.deltaY || $('surface').dataset.paged || !active) return
+  e.preventDefault()
+  $(e.deltaY < 0 ? 'plus' : 'less').click()
+}, { passive: false })
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') parent.postMessage({ type: 'close' }, '*')
   if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {

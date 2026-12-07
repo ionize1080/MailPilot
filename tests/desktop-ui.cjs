@@ -130,6 +130,56 @@ async function desktop() {
   childProcess.execFile = execOriginal
   const search = await page('search')
   await see(search, "document.querySelector('#status').textContent.includes('68 封')")
+  if (process.env.MAILPILOT_BENCH_PREVIEW === '1') {
+    await find(search, 'sender', 'wanning@example')
+    await see(search, "document.querySelector('.result-row')")
+    await evalIn(search, "document.querySelector('.result-row').click()")
+    await see(search, "document.querySelector('.attachment-info')")
+    await evalIn(search, "document.querySelector('.extra-attachments')?.setAttribute('open','')")
+      const samples = [], memory = []
+      const snapshot = (stage, frame) => {
+        const processes = app.getAppMetrics()
+        const renderer = processes.find(p => p.pid === frame?.osProcessId)
+        memory.push({ stage, electronPrivateMiB: Math.round(processes.reduce((n,p) => n+p.memory.privateBytes,0)/1024),
+          processes: processes.map(p=>({type:p.type, pid:p.pid, privateMiB:Math.round(p.memory.privateBytes/1024)})),
+          ...(renderer && {previewWorkingSetMiB: Math.round(renderer.memory.workingSetSize/1024)}) })
+      }
+      snapshot('mail')
+    const names = ['交付说明.docx','确认书.pdf','交付说明.doc'].filter(n=>fs.existsSync(path.join(home,'originals',n)))
+    for (let i=0; i<5; i++) for (const name of names) {
+      const start = performance.now(), ext = path.extname(name).slice(1)
+      await evalIn(search, `document.querySelector('[aria-label="预览 ${name}"]').click()`)
+      const frame = await until(()=>search.webContents.mainFrame.frames.find(f=>f.url.endsWith('/viewer.html')),'preview frame')
+      await frame.executeJavaScript(`new Promise((resolve,reject)=>{
+        const surface=document.getElementById('surface'), observer=new MutationObserver(check)
+        const timeout=setTimeout(()=>{observer.disconnect();reject(Error('preview timeout'))},15000)
+        function check(){
+          if(surface.dataset.format!=='${ext}' || !['ready','error'].includes(surface.dataset.state))return
+          clearTimeout(timeout); observer.disconnect()
+          if(surface.dataset.state==='error')reject(Error(document.getElementById('viewer-state').title))
+          else resolve()
+        }
+        observer.observe(surface,{attributes:true});check()
+      })`)
+      samples.push({ext,ms:Math.round(performance.now()-start)})
+        snapshot(ext, frame)
+      await evalIn(search,"document.querySelector('[aria-label=返回邮件]').click()")
+    }
+    fs.writeFileSync(path.join(home,'preview-bench.json'),JSON.stringify(samples))
+      if (process.env.MAILPILOT_BENCH_MEMORY !== '1') return
+      // The hidden frame is reused on a fast reopen, then removed after 30 seconds of inactivity.
+      await evalIn(search,`new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>{obs.disconnect();reject(Error('preview frame retained'))},40000)
+        const obs=new MutationObserver(()=>{if(!document.querySelector('.attachment-viewer')){
+          clearTimeout(timer);obs.disconnect();resolve()
+        }})
+        obs.observe(document.querySelector('.preview-stage'),{childList:true})
+      })`)
+      await wait(2000)
+      snapshot('idle')
+      fs.writeFileSync(path.join(home,'preview-memory.json'),JSON.stringify(memory))
+    return
+  }
   assert.equal(
     await evalIn(search, "getComputedStyle(document.querySelector('#mode')).appearance"),
     'base-select'
@@ -390,6 +440,7 @@ async function verifyAttachments(win) {
   await until(() => copied().length === names.length, 'all clipboard files')
   for (const p of copied()) assert.deepEqual(fs.readFileSync(p), original(path.basename(p)))
   const times = []
+  const paging = []
   await evalIn(win, "document.querySelector('.extra-attachments')?.setAttribute('open','')")
   for (const name of [names[0], names[1], ...names.slice(1)]) {
     const start = performance.now()
@@ -407,7 +458,16 @@ async function verifyAttachments(win) {
     }, 'render ' + name)
     times.push({ format: ext, ms: Math.round(performance.now() - start) })
     fs.writeFileSync(path.join(home, 'preview-times.json'), JSON.stringify(times))
-    if (ext === 'pdf' || ext === 'pptx') {
+    if (name === '无书签.pdf') {
+      assert(await inside("document.getElementById('outline-pane').hidden"))
+      await inside("document.getElementById('outline-toggle').click()")
+      await until(()=>inside("document.getElementById('outline-status').textContent.includes('没有书签')"), 'empty PDF outline')
+    }
+    if (['docx','doc','pdf'].includes(ext) && !paging.some(p=>p.ext === ext)) {
+      paging.push(await require('./document-preview.cjs')(win, frame, ext, until, capture))
+      fs.writeFileSync(path.join(home, 'paging-times.json'), JSON.stringify(paging))
+    }
+    if (ext === 'pptx') {
       await inside("document.querySelector('#next-page').click()")
       await until(
         () => inside("document.querySelector('#page-label').textContent.includes('2 / 2')"),
@@ -435,9 +495,10 @@ async function verifyAttachments(win) {
         'second sheet'
       )
     }
-    if (ext === 'doc') assert.match(await inside("document.querySelector('#surface').innerText"), /交付说明/)
     await click('[aria-label=返回邮件]')
     await see(win, "!document.querySelector('.preview-dialog').open")
+    if (['pdf','doc','docx'].includes(ext))
+      await until(()=>inside("!document.querySelector('.preview-page, #outline-items button')"),'release page canvases and outline')
   }
   await click('[aria-label="预览 ' + names[0] + '"]')
   await click('[aria-label=下一个附件]')

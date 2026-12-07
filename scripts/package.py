@@ -10,6 +10,38 @@ from runtime import ROOT,OUT
 
 VERSION=json.loads((ROOT/"desktop/package.json").read_text(encoding="utf-8"))["version"]
 
+def stage_word_outline(dist):
+    # The pinned engine exposes individual bookmark lookups but keeps the
+    # paragraph model in its worker. Ask that worker for a compact outline only
+    # when the pane opens. Fail the build if its protocol changes on upgrade.
+    def insert(filename, marker, addition):
+        target = dist/filename
+        code = target.read_text(encoding="utf-8")
+        if code.count(marker) != 1:
+            raise ValueError("Check the Word outline adapter against "+filename)
+        target.write_text(code.replace(marker, addition+marker), encoding="utf-8")
+    insert("document-CexDucFg.js", "\tgetBookmarkPage(e) {", """
+    static loadForPreview(source, options, signal) {
+        return this.load(source, { ...options, [Q]: { signal } });
+    }
+    async mailPilotOutline() {
+        await this.waitUntilLayoutComplete();
+        if (this.mode === "worker") {
+            return (await this._bridge.request(id => ({ type: "mailPilotOutline", id }))).outline;
+        }
+        const { wordOutline } = await import("../../../../word-outline.mjs");
+        return wordOutline(this._getLayout(), this._source);
+    }
+""")
+    insert("assets/render-worker-DZt08DB-.js", "if(t.type===`collectRuns`)", """
+    if (t.type === "mailPilotOutline") {
+        const { wordOutline } = await import("../../../../../word-outline.mjs");
+        const layout = P9.layoutVariants.defaultLayout;
+        K9({type: "mailPilotOutline", id: n, outline: wordOutline(layout, pK(P9.layoutServices))});
+        return;
+    }
+""")
+
 def stage_desktop():
     src, dest = ROOT/"desktop", OUT/"Desktop"
     shutil.copytree(src, dest, dirs_exist_ok=True, ignore=shutil.ignore_patterns("node_modules"))
@@ -33,6 +65,7 @@ def stage_desktop():
             elif source.is_file():
                 (target/name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(source, target/name)
+    stage_word_outline(dest/"node_modules/@silurus/ooxml/dist")
     # Browsers and module workers resolve the legacy reader's peer import without a bundler.
     for module in (dest/"node_modules/@silurus/ooxml-legacy-office/dist").glob("legacy-source-*.js"):
         code = module.read_text(encoding="utf-8").replace('"@silurus/ooxml/internal/companion"', '"../../ooxml/dist/internal-companion.mjs"')
@@ -77,13 +110,18 @@ def main():
     required=("MailPilot.exe","MailPilot.Outlook.dll","Chatbox/dist/main/main.js","Chatbox/dist/preload/index.js",
               "Chatbox/dist/renderer/index.html","Chatbox/source-build.json","Browser/electron.exe","Runtime/python.exe",
               "Desktop/main.cjs","Desktop/search.html","Desktop/settings.html","Desktop/reader.html","Desktop/icons/mailpilot.ico",
-              "Desktop/viewer.html","Desktop/attachment-host.cjs","Desktop/node_modules/@silurus/ooxml/dist/docx_parser_bg.wasm",
+              "Desktop/viewer.html","Desktop/page-view.mjs","Desktop/document-view.mjs","Desktop/word-outline.mjs",
+              "Runtime/DocPreview/MailPilot.DocPreview.exe","Runtime/DocPreview/DocSharp.Binary.Doc.dll",
+              "Runtime/DocPreview/DocSharp.Binary.Common.dll","Desktop/attachment-host.cjs","Desktop/node_modules/@silurus/ooxml/dist/docx_parser_bg.wasm",
               "Desktop/node_modules/pdfjs-dist/build/pdf.worker.min.mjs")
+    required += tuple(f"Desktop/icons/{palette}-{control}.ico" for palette in ("jade","ocean","graphite")
+                      for control in ("search","ai","settings"))
     for path in required:
         if not (OUT/path).is_file():raise SystemExit("Missing: "+path)
     for n in ("README.md","LICENSE","THIRD-PARTY.md","TESTING.md","Enable.cmd","Disable.cmd"):
         shutil.copy2(ROOT/n,OUT/n)
     shutil.copytree(ROOT/"web",OUT/"web",dirs_exist_ok=True)
+    shutil.copytree(ROOT/"licenses",OUT/"licenses",dirs_exist_ok=True)
     shutil.copytree(ROOT/"engine",OUT/"engine",dirs_exist_ok=True,ignore=shutil.ignore_patterns("__pycache__","*.pyc"))
     dependencies()
     dest=OUT.parent

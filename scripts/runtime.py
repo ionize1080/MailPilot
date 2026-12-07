@@ -5,6 +5,7 @@ import shutil
 import urllib.request
 import zipfile
 from pathlib import Path
+from doc_preview import build as build_doc_preview
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "dist/MailPilot"
@@ -12,6 +13,8 @@ CACHE = ROOT / ".build"
 def prepare():
     lock = json.loads((ROOT / "scripts/runtime-lock.json").read_text())
     CACHE.mkdir(exist_ok=True)
+    doc_preview = OUT/"Runtime/DocPreview"
+    doc_preview.mkdir(parents=True, exist_ok=True)
     for name, spec in lock.items():
         p = CACHE / spec["url"].split("/")[-1]
         if not p.exists():
@@ -24,7 +27,11 @@ def prepare():
         if name in ("regex","pywin32"):
             dest = runtime / "Lib/site-packages"
         with zipfile.ZipFile(p) as archive:
-            archive.extractall(dest)
+            if name.startswith("DocSharp."):
+                (doc_preview/(name+".dll")).write_bytes(archive.read("lib/net462/"+name+".dll"))
+            else:
+                archive.extractall(dest)
+    build_doc_preview(ROOT, CACHE, doc_preview)
     for dll in (runtime / "Lib/site-packages/pywin32_system32").glob("*.dll"):
         shutil.copy2(dll, runtime)
     (runtime / "python312._pth").write_text(

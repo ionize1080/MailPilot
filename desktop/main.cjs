@@ -137,6 +137,8 @@ function view(page, source, followDefault = false, query = null) {
     maybeQuit()
   })
   win.loadFile(path.join(__dirname, page + '.html')).catch(alertError)
+  // Start the search worker while Chromium loads the first window.
+  if (page === 'search') worker(source)
   return v
 }
 function openAI(source) {

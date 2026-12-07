@@ -1,4 +1,4 @@
-param([switch]$Assistant,[switch]$Legacy,[ValidateSet('classic','graph')][string]$Source='classic',[string]$Bundle)
+param([switch]$Assistant,[switch]$Legacy,[switch]$Benchmark,[switch]$MeasureMemory,[ValidateSet('classic','graph')][string]$Source='classic',[string]$Bundle)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 if(!$Bundle){$Bundle=Join-Path $root 'dist/MailPilot'}
@@ -8,6 +8,8 @@ New-Item -ItemType Directory -Path $qa | Out-Null
 $env:MAILPILOT_HOME=$qa
 $env:MAILPILOT_SOURCE=$Source
 $env:MAILPILOT_TEST_AI=if($Assistant){'1'}else{'0'}
+$env:MAILPILOT_BENCH_PREVIEW=if($Benchmark -or $MeasureMemory){'1'}else{'0'}
+$env:MAILPILOT_BENCH_MEMORY=if($MeasureMemory){'1'}else{'0'}
 $config=@{autoRefresh=$false;theme='light';source=$Source;limit=20}
 if($Source -eq 'graph'){
   $config.clientId=[guid]::NewGuid().ToString()

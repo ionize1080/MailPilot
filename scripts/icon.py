@@ -1,7 +1,7 @@
 """Draw the MailPilot mark and the three PagePilot ribbon palettes at display sizes."""
 import math
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 ICONS = ROOT / "desktop/icons"
@@ -33,33 +33,37 @@ def artwork(kind, colors):
         line([(35,51),(44,51)], pale, 2)
         line([(40,45),(53,45)], pale, 2)
     elif kind == "search":
-        circle((7,7,46,46), pale, ink, 3)
-        circle((12,12,41,41), "#ffffff")
-        line([(40,41),(54,55)], ink, 8)
-        line([(42,43),(54,55)], accent, 5)
-        circle((17,30,21,34), accent)
-        for angle in (0,60,120):
-            dx,dy=6*math.cos(math.radians(angle)),6*math.sin(math.radians(angle))
-            line([(29-dx,24-dy),(29+dx,24+dy)], accent, 2.6)
+        line([(39,39),(56,56)], ink, 9)
+        circle((4,4,47,47), ink)
+        circle((10,10,41,41), pale)
+        circle((15,15,36,36), "white")
+        line([(18,29),(24,23),(28,26),(34,19)], accent, 4)
     elif kind == "ai":
-        d.rounded_rectangle(box((6,16,48,48)), radius=9*SCALE,fill=pale,outline=ink,width=3*SCALE)
-        poly([(12,43),(12,55),(26,46)], ink)
-        poly([(15,42),(15,50),(25,43)], pale)
-        line([(14,30),(27,30)],ink,2.4)
-        line([(14,36),(22,36)],accent,2.4)
-        for x,y,r in ((44,22,17),(54,8,5)):
-            poly([(x,y-r),(x+r*.29,y-r*.29),(x+r,y),(x+r*.29,y+r*.29),
-                  (x,y+r),(x-r*.29,y+r*.29),(x-r,y),(x-r*.29,y-r*.29)], accent)
+        poly([(10,38),(10,58),(30,44)], ink)
+        d.rounded_rectangle(box((4,14,49,48)),radius=10*SCALE,fill=ink)
+        line([(14,27),(28,27)], "white", 4)
+        line([(14,36),(23,36)], pale, 4)
+        x,y,r = 45,19,17
+        poly([(x,y-r-2),(x+6,y-6),(x+r+2,y),(x+6,y+6),(x,y+r+2),
+              (x-6,y+6),(x-r-2,y),(x-6,y-6)], "white")
+        poly([(x,y-r),(x+r*.29,y-r*.29),(x+r,y),(x+r*.29,y+r*.29),
+              (x,y+r),(x-r*.29,y+r*.29),(x-r,y),(x-r*.29,y-r*.29)], accent)
     else:
         gear=[]
         for i in range(8):
             for step,r in ((-.5,20),(-.28,20),(-.19,26),(.19,26),(.28,20)):
                 a=(i+step)*math.pi/4
                 gear.append((32+r*math.cos(a),32+r*math.sin(a)))
-        poly(gear,pale);line(gear+[gear[0]],ink,2.8)
-        circle((19,19,45,45),accent)
-        circle((25,25,39,39),"white",ink,2)
-    return im
+        poly(gear,ink)
+        circle((15,15,49,49),accent)
+        circle((21,21,43,43),pale)
+        circle((26,26,38,38),ink)
+    if kind == "brand":
+        return im
+    # One light edge keeps the silhouette visible against Office's dark ribbon.
+    outline = Image.new("RGBA", im.size, pale)
+    outline.putalpha(im.getchannel("A").filter(ImageFilter.MaxFilter(2*SCALE+1)))
+    return Image.alpha_composite(outline, im)
 
 if __name__=="__main__":
     ICONS.mkdir(parents=True,exist_ok=True)
@@ -67,8 +71,12 @@ if __name__=="__main__":
         for kind in ("brand","search","ai","settings"):
             image=artwork(kind,colors)
             image.resize((96,96),Image.Resampling.LANCZOS).save(ICONS/f"{palette}-{kind}.png")
+            if kind != "brand":
+                sizes = [(n,n) for n in (32,40,48,56,64,72,80,96,112,128)]
+                frames = [image.resize(s,Image.Resampling.LANCZOS) for s in sizes]
+                frames[-1].save(ICONS/f"{palette}-{kind}.ico", sizes=sizes, append_images=frames[:-1])
     mark=artwork("brand", PALETTES["jade"])
-    for size in (16,32,80):
+    for size in (16,20,24,32,40,48,64,80):
         mark.resize((size,size),Image.Resampling.LANCZOS).save(ROOT/"docs"/f"icon-{size}.png")
     mark.resize((256,256),Image.Resampling.LANCZOS).save(ICONS/"mailpilot.ico",
         sizes=[(n,n) for n in (16,20,24,32,40,48,64,128,256)])

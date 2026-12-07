@@ -36,7 +36,7 @@ function fileBadge(file) {
   badge.setAttribute('aria-hidden', 'true')
   return badge
 }
-function createAttachmentUI(warn) {
+export function createAttachmentUI(warn) {
   let files = [],
     currentMail,
     current = -1,
@@ -139,7 +139,9 @@ function createAttachmentUI(warn) {
   modal.append(toolbar, stage, status)
   document.body.append(menu, modal)
   function send() {
-    if (frameReady && payload) iframe.contentWindow.postMessage(payload, previewOrigin)
+    if (frameReady && modal.open && files[current]) {
+      iframe.contentWindow.postMessage(payload || { type: 'prepare', ...fileType(files[current]) }, previewOrigin)
+    }
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== previewOrigin || e.source !== iframe?.contentWindow) return
@@ -195,6 +197,7 @@ function createAttachmentUI(warn) {
     payload = null
     if (iframe) iframe.hidden = true
     if (kind === 'file') {
+      if (iframe && frameReady) iframe.contentWindow.postMessage({ type: 'clear' }, previewOrigin)
       if (fetching) api.attachment('dismiss').catch(() => {})
       fetching = false
       return
@@ -206,7 +209,7 @@ function createAttachmentUI(warn) {
       iframe.setAttribute('sandbox', 'allow-scripts allow-same-origin')
       iframe.src = previewOrigin + '/viewer.html'
       stage.replaceChildren(iframe)
-    }
+    } else send()
     try {
       fetching = true
       const result = await api.attachment('preview', { ...currentMail, index })
@@ -215,6 +218,7 @@ function createAttachmentUI(warn) {
         type: 'open',
         kind,
         ext,
+        renderExt: result.renderExt,
         url: result.url,
         size: result.size,
         theme: document.documentElement.dataset.theme,

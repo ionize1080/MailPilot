@@ -31,6 +31,9 @@ jobs:
       - name: Compare indexed searches with full scans
         if: matrix.source == 'classic'
         run: ./dist/MailPilot/Runtime/python.exe -B tests/regression.py
+      - name: Verify high-DPI Ribbon resources
+        if: matrix.source == 'classic'
+        run: ./tests/ribbon-icons.ps1
       - name: Exercise the desktop with a fixture mailbox
         shell: pwsh
         run: ./tests/desktop-ui.ps1 -Source ${{ matrix.source }}

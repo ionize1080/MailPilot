@@ -11,7 +11,7 @@ using Extensibility;
 using Office = Microsoft.Office.Core;
 
 [assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.3.1.0")]
+[assembly: AssemblyFileVersion("0.4.0.0")]
 [assembly: ComVisible(false)]
 namespace MailPilot {
     [ComVisible(true), Guid("E6946569-C68F-49E1-BEFC-727F546F20B9"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
@@ -36,6 +36,7 @@ namespace MailPilot {
         bool connected;
         readonly Dictionary<string,Office.CustomTaskPane> panes=new Dictionary<string,Office.CustomTaskPane>();
         readonly Dictionary<string,object> images=new Dictionary<string,object>();
+        string ribbonPalette;
         public bool RibbonReady { get; private set; }
         public string LoadedPath { get { return typeof(Connect).Assembly.Location; } }
         public void OnConnection(object app, ext_ConnectMode mode, object addin, ref Array custom) {
@@ -61,7 +62,7 @@ namespace MailPilot {
         public bool SetPanel(string action,string tool,string handle,string side,int width){
             if(dispatcher==null || dispatcher.IsDisposed)return false;
             if(dispatcher.InvokeRequired) return (bool)dispatcher.Invoke(new Func<string,string,string,string,int,bool>(SetPanel),action,tool,handle,side,width);
-            if(action=="icons"){if(ribbon!=null)ribbon.Invalidate();return true;}
+            if(action=="icons"){ribbonPalette=null;if(ribbon!=null)ribbon.Invalidate();return true;}
             long value;if((tool!="search" && tool!="ai") || !long.TryParse(handle,out value))return false;
             var hwnd=new IntPtr(value);
             if(!DockHost.OwnsElectron(hwnd))return false;
@@ -90,17 +91,30 @@ namespace MailPilot {
             Pictures():base(""){}
             public static object ConvertImage(Image image){return GetIPictureDispFromPicture(image);}
         }
-        public object RibbonImage(Office.IRibbonControl control){
-            string palette="jade", file=control.Id=="MailPilotAI"?"ai":control.Id=="MailPilotSearch"?"search":"settings";
+        [DllImport("user32.dll")] static extern IntPtr GetActiveWindow();
+        [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr hwnd);
+        static int RibbonSize() {
+            uint dpi=GetDpiForWindow(GetActiveWindow());
+            if(dpi==0)using(var g=Graphics.FromHwnd(IntPtr.Zero))dpi=(uint)g.DpiX;
+            return Math.Max(32,Math.Min(128,(int)Math.Round(dpi/3.0)));
+        }
+        string ReadPalette(){
+            string palette="jade";
             try{
                 string home=Environment.GetEnvironmentVariable("MAILPILOT_HOME")??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"MailPilot");
                 var settings=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(home,"settings.json")));
-                object selected;if(settings.TryGetValue("palette",out selected) && (Equals(selected,"ocean")||Equals(selected,"graphite")))palette=(string)selected;
+                object selected;if(settings!=null && settings.TryGetValue("palette",out selected) && (Equals(selected,"ocean")||Equals(selected,"graphite")))palette=(string)selected;
             }catch(IOException){}catch(ArgumentException){}
-            string key=palette+"-"+file;
+            return palette;
+        }
+        public object RibbonImage(Office.IRibbonControl control){
+            string file=control.Id=="MailPilotAI"?"ai":control.Id=="MailPilotSearch"?"search":"settings";
+            string name=(ribbonPalette??(ribbonPalette=ReadPalette()))+"-"+file;
+            int size=RibbonSize();
+            string key=name+"-"+size;
             if(!images.ContainsKey(key)){
-                string path=Path.Combine(Path.GetDirectoryName(typeof(Connect).Assembly.Location),"Desktop","icons",key+".png");
-                using(var img=Image.FromFile(path))using(var small=new Bitmap(img,32,32))images[key]=Pictures.ConvertImage(small);
+                string path=Path.Combine(Path.GetDirectoryName(typeof(Connect).Assembly.Location),"Desktop","icons",name+".ico");
+                using(var icon=new Icon(path,size,size))using(var bitmap=icon.ToBitmap())images[key]=Pictures.ConvertImage(bitmap);
             }
             return images[key];
         }
