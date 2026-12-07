@@ -33,6 +33,7 @@ jobs:
         run: ./dist/MailPilot/Runtime/python.exe -B tests/regression.py
       - name: Verify high-DPI Ribbon resources
         if: matrix.source == 'classic'
+        shell: powershell
         run: ./tests/ribbon-icons.ps1
       - name: Exercise the desktop with a fixture mailbox
         shell: pwsh

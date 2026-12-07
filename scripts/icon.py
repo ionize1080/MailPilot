@@ -74,7 +74,9 @@ if __name__=="__main__":
             if kind != "brand":
                 sizes = [(n,n) for n in (32,40,48,56,64,72,80,96,112,128)]
                 frames = [image.resize(s,Image.Resampling.LANCZOS) for s in sizes]
-                frames[-1].save(ICONS/f"{palette}-{kind}.ico", sizes=sizes, append_images=frames[:-1])
+                # .NET Framework Icon.ToBitmap reads the pixel data directly.
+                # PNG-compressed ICO frames of the right size can decode as noise.
+                frames[-1].save(ICONS/f"{palette}-{kind}.ico", sizes=sizes, append_images=frames[:-1], bitmap_format="bmp")
     mark=artwork("brand", PALETTES["jade"])
     for size in (16,20,24,32,40,48,64,80):
         mark.resize((size,size),Image.Resampling.LANCZOS).save(ROOT/"docs"/f"icon-{size}.png")

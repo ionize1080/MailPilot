@@ -7,7 +7,12 @@ foreach ($palette in @('jade','ocean','graphite')) {
         $path = Join-Path $root "dist/MailPilot/Desktop/icons/$palette-$action.ico"
         $bytes = [IO.File]::ReadAllBytes($path)
         if ([BitConverter]::ToUInt16($bytes,4) -ne $sizes.Count) { throw "Missing ICO frames in $path" }
-        $widths = for ($i=0; $i -lt $sizes.Count; $i++) { $bytes[6+16*$i] }
+        $widths = for ($i=0; $i -lt $sizes.Count; $i++) {
+            $entry = 6+16*$i
+            $offset = [BitConverter]::ToInt32($bytes,$entry+12)
+            if ([BitConverter]::ToUInt32($bytes,$offset) -ne 40) { throw "Expected native DIB data in $path" }
+            $bytes[$entry]
+        }
         foreach ($size in $sizes) {
             if ($size -notin $widths) { throw "Missing $size pixel frame in $path" }
             $icon = [Drawing.Icon]::new($path,$size,$size)
@@ -16,6 +21,20 @@ foreach ($palette in @('jade','ocean','graphite')) {
                 try {
                     if ($bitmap.Width -ne $size -or $bitmap.Height -ne $size -or $bitmap.GetPixel(0,0).A -ne 0) {
                         throw "Invalid $size pixel bitmap in $path"
+                    }
+                    if ($size -eq 96) {
+                        $reference = [Drawing.Bitmap]::new([IO.Path]::ChangeExtension($path,'png'))
+                        try {
+                            for ($y=0; $y -lt $size; $y+=2) {
+                                for ($x=0; $x -lt $size; $x+=2) {
+                                    $expected = $reference.GetPixel($x,$y)
+                                    $actual = $bitmap.GetPixel($x,$y)
+                                    if ($actual.A -ne $expected.A -or ($expected.A -eq 255 -and $actual.ToArgb() -ne $expected.ToArgb())) {
+                                        throw "Incorrect pixel ($x,$y) in $path"
+                                    }
+                                }
+                            }
+                        } finally { $reference.Dispose() }
                     }
                 } finally { $bitmap.Dispose() }
             } finally { $icon.Dispose() }
