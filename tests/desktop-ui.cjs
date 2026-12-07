@@ -11,11 +11,15 @@ const root = path.resolve(__dirname, '..'),
 assert(path.resolve(home).startsWith(path.join(root, '.build') + path.sep))
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const evalIn = (win, code) => win.webContents.executeJavaScript(code)
+const phase = label => {
+  if (process.env.CI) fs.appendFileSync(path.join(home,'stages.log'),new Date().toISOString()+' '+label+'\n')
+}
 const paneStep = (message) => {
   if (process.env.MAILPILOT_EXPECT_PANE)
     fs.appendFileSync(path.join(home, 'pane.log'), new Date().toISOString() + ' ' + message + '\n')
 }
 async function until(fn, label) {
+  phase(label)
   let last
   for (let i = 0; i < 120; i++) {
     try {
@@ -40,6 +44,7 @@ async function checkPaneBounds(win) {
   }, 'task pane visible at its docked size')
 }
 async function capture(w, name) {
+  phase('capture '+name)
   // Windows can pause animation frames in an occluded, Outlook-owned task pane.
   await Promise.race([
     evalIn(w, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))'),
@@ -103,6 +108,10 @@ async function verifyStdio(win) {
   }
 }
 async function desktop() {
+  if (process.env.CI) app.on('browser-window-created', (_event, win) => {
+    // A hosted Windows desktop can occlude the test window between input events.
+    win.webContents.setBackgroundThrottling(false)
+  })
   app.on('web-contents-created', (_e, contents) => {
     contents.on('console-message', (event, level, message) => {
       if (event.level === 'warning' || event.level === 'error' || level >= 2)
@@ -136,15 +145,15 @@ async function desktop() {
     await evalIn(search, "document.querySelector('.result-row').click()")
     await see(search, "document.querySelector('.attachment-info')")
     await evalIn(search, "document.querySelector('.extra-attachments')?.setAttribute('open','')")
-      const samples = [], memory = []
-      const snapshot = (stage, frame) => {
-        const processes = app.getAppMetrics()
-        const renderer = processes.find(p => p.pid === frame?.osProcessId)
-        memory.push({ stage, electronPrivateMiB: Math.round(processes.reduce((n,p) => n+p.memory.privateBytes,0)/1024),
-          processes: processes.map(p=>({type:p.type, pid:p.pid, privateMiB:Math.round(p.memory.privateBytes/1024)})),
-          ...(renderer && {previewWorkingSetMiB: Math.round(renderer.memory.workingSetSize/1024)}) })
-      }
-      snapshot('mail')
+    const samples = [], memory = []
+    const snapshot = (stage, frame) => {
+      const processes = app.getAppMetrics()
+      const renderer = processes.find(p => p.pid === frame?.osProcessId)
+      memory.push({ stage, electronPrivateMiB: Math.round(processes.reduce((n,p) => n+p.memory.privateBytes,0)/1024),
+        processes: processes.map(p=>({type:p.type, pid:p.pid, privateMiB:Math.round(p.memory.privateBytes/1024)})),
+        ...(renderer && {previewWorkingSetMiB: Math.round(renderer.memory.workingSetSize/1024)}) })
+    }
+    snapshot('mail')
     const names = ['交付说明.docx','确认书.pdf','交付说明.doc'].filter(n=>fs.existsSync(path.join(home,'originals',n)))
     for (let i=0; i<5; i++) for (const name of names) {
       const start = performance.now(), ext = path.extname(name).slice(1)
@@ -162,22 +171,22 @@ async function desktop() {
         observer.observe(surface,{attributes:true});check()
       })`)
       samples.push({ext,ms:Math.round(performance.now()-start)})
-        snapshot(ext, frame)
+      snapshot(ext, frame)
       await evalIn(search,"document.querySelector('[aria-label=返回邮件]').click()")
     }
     fs.writeFileSync(path.join(home,'preview-bench.json'),JSON.stringify(samples))
-      if (process.env.MAILPILOT_BENCH_MEMORY !== '1') return
-      // The hidden frame is reused on a fast reopen, then removed after 30 seconds of inactivity.
-      await evalIn(search,`new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>{obs.disconnect();reject(Error('preview frame retained'))},40000)
-        const obs=new MutationObserver(()=>{if(!document.querySelector('.attachment-viewer')){
-          clearTimeout(timer);obs.disconnect();resolve()
-        }})
-        obs.observe(document.querySelector('.preview-stage'),{childList:true})
-      })`)
-      await wait(2000)
-      snapshot('idle')
-      fs.writeFileSync(path.join(home,'preview-memory.json'),JSON.stringify(memory))
+    if (process.env.MAILPILOT_BENCH_MEMORY !== '1') return
+    // The hidden frame is reused on a fast reopen, then removed after 30 seconds of inactivity.
+    await evalIn(search,`new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>{obs.disconnect();reject(Error('preview frame retained'))},40000)
+      const obs=new MutationObserver(()=>{if(!document.querySelector('.attachment-viewer')){
+        clearTimeout(timer);obs.disconnect();resolve()
+      }})
+      obs.observe(document.querySelector('.preview-stage'),{childList:true})
+    })`)
+    await wait(2000)
+    snapshot('idle')
+    fs.writeFileSync(path.join(home,'preview-memory.json'),JSON.stringify(memory))
     return
   }
   assert.equal(
@@ -464,7 +473,8 @@ async function verifyAttachments(win) {
       await until(()=>inside("document.getElementById('outline-status').textContent.includes('没有书签')"), 'empty PDF outline')
     }
     if (['docx','doc','pdf'].includes(ext) && !paging.some(p=>p.ext === ext)) {
-      paging.push(await require('./document-preview.cjs')(win, frame, ext, until, capture))
+      phase('exercise '+ext+' page layouts')
+      paging.push(await require('./document-preview.cjs')(win, frame, ext, until, capture, phase))
       fs.writeFileSync(path.join(home, 'paging-times.json'), JSON.stringify(paging))
     }
     if (ext === 'pptx') {

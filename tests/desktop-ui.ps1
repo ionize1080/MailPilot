@@ -34,7 +34,14 @@ New-Item -ItemType Directory -Path $harness | Out-Null
 [IO.File]::WriteAllText((Join-Path $harness 'package.json'),'{"name":"mailpilot-test","main":"index.cjs","version":"1.20.3"}')
 [IO.File]::WriteAllText((Join-Path $harness 'index.cjs'),"require('../../../tests/desktop-ui.cjs')")
 $p=Start-Process -FilePath (Join-Path $Bundle 'Browser\electron.exe') -ArgumentList ('"'+$harness+'"') -PassThru -WindowStyle Hidden
-if(!$p.WaitForExit(150000)){$p.Kill();throw "UI test timed out in $qa"}
+$finished = $p.WaitForExit(150000)
+if (!$finished -or $p.ExitCode) {
+  foreach ($name in @('stages.log','renderer.log','preview-times.json','paging-times.json')) {
+    $trace = Join-Path $qa $name
+    if (Test-Path -LiteralPath $trace) { Write-Host $name; Get-Content -LiteralPath $trace -Tail 12 }
+  }
+}
+if(!$finished){$p.Kill();throw "UI test timed out in $qa"}
 $result=Join-Path $qa 'result.txt'
 if(!(Test-Path -LiteralPath $result)){throw "Electron exited with code $($p.ExitCode) before producing a UI test result in $qa"}
 Get-Content -LiteralPath $result

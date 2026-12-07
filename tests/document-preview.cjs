@@ -1,7 +1,7 @@
 'use strict'
 const assert = require('node:assert/strict')
 
-module.exports = async function documentPreview(win, frame, ext, until, capture) {
+module.exports = async function documentPreview(win, frame, ext, until, capture, phase) {
   const run = code => frame.executeJavaScript(code)
   const isPDF = ext === 'pdf', count = isPDF ? 240 : 120
   const get = id => 'document.getElementById(' + JSON.stringify(id) + ')'
@@ -100,6 +100,7 @@ module.exports = async function documentPreview(win, frame, ext, until, capture)
   }
   // Sweep the actual scroller one animation frame at a time, including distant
   // jumps. Sample live backing stores, DOM size and frame times along the way.
+  phase(ext+' animation-frame scroll sweep')
   const metrics = await run(`(async () => {
     const surface=${get('surface')}, gaps=[]
     let nodes=0, canvases=0, pixels=0, last
